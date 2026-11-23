@@ -1,8 +1,43 @@
 local theme = require('ReaSpect.core.theme')
 local M = {levels={}}
 local FLOOR, MIN_DB, MAX_DB = 0.00003, -60, 12
+local WARNING_DB, WARNING_COLOR = -9, 0xEFBA60FF
+local LABEL_LIGHT, LABEL_DARK = 0xE2E7E7FF, 0x191C21FF
+local CLIP_BACKGROUND = 0xC84153FF
+local active_project=0
+local transport_states={}
 
 local function now() return reaper.time_precise and reaper.time_precise() or os.clock() end
+local function clear_native_peak_hold(track)
+  if track and reaper.Track_GetPeakHoldDB then
+    reaper.Track_GetPeakHoldDB(track,0,true)
+    reaper.Track_GetPeakHoldDB(track,1,true)
+  end
+end
+
+function M.update_transport(project,selected_track)
+  active_project=project or 0
+  local play_state=reaper.GetPlayStateEx and reaper.GetPlayStateEx(active_project)
+    or reaper.GetPlayState and reaper.GetPlayState()
+  local previous=transport_states[active_project]
+  transport_states[active_project]=play_state
+  -- A stopped-to-playing or recording transition begins a new pass. A pause
+  -- and resume belongs to the same pass, so its clip latch is still useful.
+  if not play_state or previous~=0 or play_state&5==0 or play_state&2~=0 then return end
+
+  clear_native_peak_hold(selected_track)
+  for key,entry in pairs(M.levels) do
+    if entry.project==active_project then
+      local track=entry.track
+      if track and track~=selected_track and reaper.ValidatePtr2
+          and reaper.ValidatePtr2(active_project,track,'MediaTrack*') then
+        clear_native_peak_hold(track)
+      end
+      M.levels[key]=nil
+    end
+  end
+end
+
 -- Native loudness values share Track_GetPeakInfo's linear meter interface.
 -- REAPER performs the measurement; the inspector only renders its result.
 function M.read_channels(track,peak_l,peak_r,armed)
@@ -85,6 +120,23 @@ local function mix_color(a,b,t)
   end
   return (mix(24)<<24)|(mix(16)<<16)|(mix(8)<<8)|(a&0xFF)
 end
+local function linear_channel(value)
+  value=value/255
+  if value<=0.04045 then return value/12.92 end
+  return ((value+0.055)/1.055)^2.4
+end
+local function luminance(color)
+  return 0.2126*linear_channel((color>>24)&255)
+    +0.7152*linear_channel((color>>16)&255)+0.0722*linear_channel((color>>8)&255)
+end
+local light_background_min=(luminance(LABEL_DARK)+0.05)*4.5-0.05
+local function label_color(left_bg,right_bg)
+  local left=luminance(left_bg)
+  local right=right_bg and right_bg~=left_bg and luminance(right_bg) or left
+  -- Keep off-white through midtones. A centered label switches to charcoal
+  -- only when both sides are bright enough for at least 4.5:1 dark contrast.
+  return math.min(left,right)>=light_background_min and LABEL_DARK or LABEL_LIGHT
+end
 local function update_channel(s,suffix,incoming,time,dt)
   local level_key,hold_key,until_key='level_'..suffix,'hold_'..suffix,'until_'..suffix
   local live=clamp_db(db(incoming))
@@ -107,7 +159,9 @@ function M.draw(ctx,peak_l,peak_r,width,key,height,armed,track,ui_scale)
   local time=now()
   local s=M.levels[key] or {time=time}
   local incoming_l,incoming_r,label,unit,channel_l,channel_r,mode=M.read_channels(track,peak_l,peak_r,armed)
-  if s.mode~=mode then s={time=time,mode=mode} end
+  if s.mode~=mode or s.project~=active_project or s.track~=track then
+    s={time=time,mode=mode,project=active_project,track=track}
+  end
   local dt=math.max(0,math.min(0.25,time-(s.time or time)))
   s.time=time
   local left,hold_l=update_channel(s,'l',incoming_l,time,dt)
@@ -144,14 +198,16 @@ function M.draw(ctx,peak_l,peak_r,width,key,height,armed,track,ui_scale)
   local gap=2*u
   local channel_w=(w-4*u-gap)/2
   local left_x,right_x=x+2*u,x+2*u+channel_w+gap
+  local background=theme.is_light and 0xDDE0E3FF or 0x202225FF
   local fill=theme.meter_color
   -- Only unarmed meters use a gradient; armed levels use solid bands below.
   local fill_top=armed and 0xFFD13DFF or mix_color(fill,0xFFFFFFFF,0.27)
   local fill_bottom=armed and 0xA78A29FF or mix_color(fill,0x000000FF,0.25)
   local function level_color(value)
-    if value>=-6 then
-      if armed then return 0xED647AFF end
-      return mix_color(mix_color(fill_bottom,fill_top,fraction(-6)),0xED647AFF,math.min(1,(value+6)/6))
+    if value>=WARNING_DB then
+      if armed then return WARNING_COLOR end
+      local base=mix_color(fill_bottom,fill_top,fraction(WARNING_DB))
+      return mix_color(base,WARNING_COLOR,math.min(1,(value-WARNING_DB)/-WARNING_DB))
     end
     if armed then return value>=-18 and 0xFFD13DFF or 0xA78A29FF end
     return mix_color(fill_bottom,fill_top,fraction(value))
@@ -173,11 +229,10 @@ function M.draw(ctx,peak_l,peak_r,width,key,height,armed,track,ui_scale)
     end
   end
   local function channel(px,value,held,clipped)
-    reaper.ImGui_DrawList_AddRectFilled(dl,px,top,px+channel_w,bottom,(theme.is_light and 0xDDE0E3FF or 0x202225FF),1)
+    reaper.ImGui_DrawList_AddRectFilled(dl,px,top,px+channel_w,bottom,background,1)
     local yy=level_y(value)
     if armed then
-      -- Three solid level ranges: gold below -18, yellow to -6, red above -6.
-      for _,band in ipairs({{-60,-18,0xA78A29FF},{-18,-6,0xFFD13DFF},{-6,0,0xED647AFF}}) do
+      for _,band in ipairs({{MIN_DB,-18,0xA78A29FF},{-18,WARNING_DB,0xFFD13DFF},{WARNING_DB,0,WARNING_COLOR}}) do
         local band_top=math.max(yy,level_y(band[2]))
         local band_bottom=level_y(band[1])
         if band_top<band_bottom then
@@ -186,10 +241,10 @@ function M.draw(ctx,peak_l,peak_r,width,key,height,armed,track,ui_scale)
       end
     elseif yy<bottom then
       draw_gradient(px,yy)
-      local warning_bottom=level_y(-6)
+      local warning_bottom=level_y(WARNING_DB)
       if yy<warning_bottom then
         local warning_top=level_color(value)
-        local warning_base=level_color(-6)
+        local warning_base=level_color(WARNING_DB)
         if reaper.ImGui_DrawList_AddRectFilledMultiColor then
           reaper.ImGui_DrawList_AddRectFilledMultiColor(dl,px,yy,px+channel_w,warning_bottom,
             warning_top,warning_top,warning_base,warning_base)
@@ -221,35 +276,34 @@ function M.draw(ctx,peak_l,peak_r,width,key,height,armed,track,ui_scale)
     end
   end
   local peak_text=readout(read_db)
-  if reaper.ImGui_DrawList_AddText then
-    local tw=reaper.ImGui_CalcTextSize and reaper.ImGui_CalcTextSize(ctx,peak_text) or #peak_text*7
-    if clipped then
-      reaper.ImGui_DrawList_AddRectFilled(dl,left_x,top,right_x+channel_w,scale_top,0xC84153FF)
+  local add_text=reaper.ImGui_DrawList_AddText
+  if add_text then
+    local function draw_label(text,center_y,ink)
+      local tw,th
+      if reaper.ImGui_CalcTextSize then tw,th=reaper.ImGui_CalcTextSize(ctx,text) end
+      local label_x=x+(w-(tw or #text*7))/2
+      local label_y=center_y-(th or 12*u)/2
+      add_text(dl,label_x,label_y,ink,text)
     end
-    local ink=clipped and 0xFFF1F2FF or (theme.is_light and 0x50555AFF or 0x929699FF)
-    reaper.ImGui_DrawList_AddText(dl,x+(w-tw)/2,top+(scale_top-top-12*u)/2,ink,peak_text)
-  end
-  for _,mark in ipairs({-6,-18,-30,-42,-54}) do
-    local yy=level_y(mark)
-    if reaper.ImGui_DrawList_AddText then
-      local label=tostring(mark)
-      local tw=reaper.ImGui_CalcTextSize and reaper.ImGui_CalcTextSize(ctx,label) or #label*7
-      local tx=x+(w-tw)/2
-      local filled=mark<=math.max(left,right)
-      local scale_ink=filled and 0x302A38FF or (armed and (theme.is_light and 0xA42F1AFF or 0xFF4B18FF) or (theme.is_light and 0x50555AFF or 0x777D81FF))
-      reaper.ImGui_DrawList_AddText(dl,tx,yy-6*u,scale_ink,label)
+    if clipped then
+      reaper.ImGui_DrawList_AddRectFilled(dl,left_x,top,right_x+channel_w,scale_top,CLIP_BACKGROUND)
+    end
+    draw_label(peak_text,(top+scale_top)/2,label_color(clipped and CLIP_BACKGROUND or background))
+    -- Use the darkest fill shade to choose one ink for the filled scale.
+    -- A gradient or the amber warning band should not split it into colors.
+    for _,mark in ipairs({-6,-18,-30,-42,-54}) do
+      local left_bg=left>=mark and fill_bottom or background
+      local right_bg=right>=mark and fill_bottom or background
+      draw_label(tostring(mark),level_y(mark),label_color(left_bg,right_bg))
     end
   end
   if reaper.ImGui_InvisibleButton then
     local clicked=reaper.ImGui_InvisibleButton(ctx,'##meter'..key,w,h)
     if clicked or reaper.ImGui_IsItemClicked(ctx,1) then
-      if track and reaper.Track_GetPeakHoldDB then
-        reaper.Track_GetPeakHoldDB(track,0,true)
-        reaper.Track_GetPeakHoldDB(track,1,true)
-        if loudness then
-          reaper.Track_GetPeakHoldDB(track,channel_l,true)
-          reaper.Track_GetPeakHoldDB(track,channel_r,true)
-        end
+      clear_native_peak_hold(track)
+      if loudness and track and reaper.Track_GetPeakHoldDB then
+        reaper.Track_GetPeakHoldDB(track,channel_l,true)
+        reaper.Track_GetPeakHoldDB(track,channel_r,true)
       end
       s.clip_l,s.clip_r=nil,nil
       s.hold_l,s.hold_r=left,right

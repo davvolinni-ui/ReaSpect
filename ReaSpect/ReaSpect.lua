@@ -1,19 +1,20 @@
 -- @description ReaSpect - context-sensitive inspector
--- @version 0.1.4-test
+-- @version 0.1.5-test
 -- @author Davvo
 -- @link https://forum.cockos.com/showthread.php?t=311132
 -- @about Testing release. Requires REAPER 6.8+ and ReaImGui. Read EULA.md before use.
 -- @changelog
---   Fix an FX browser crash when grouping categories outside the alphabetic ranges.
---   Add project Undo and Redo shortcuts while the inspector is focused.
---   Drag an FX slot or the FX header to another track control panel to copy FX.
---   Show the editable Folder role dropdown below Routing.
---   Add GUI scale and font settings and refine narrow Channel layouts.
+--   Restyle the Channel strip with Studio Graphite Console artwork and track colors.
+--   Add Record Mode and Input FX controls and keep track numbers inside the footer.
+--   Search installed fonts as you type and apply exact faces, weights, or named variants.
+--   Improve meter label contrast and reset clip holds at the start of a new pass.
+--   Add RPS and RPS2 track and role palettes.
 -- @metapackage
 -- @provides
 --   [main] ../ReaSpect.lua > ReaSpect.lua
 --   core/*.lua > ReaSpect/core/
 --   widgets/*.lua > ReaSpect/widgets/
+--   widgets/graphite-mixer.png > ReaSpect/widgets/graphite-mixer.png
 --   panels/*.lua > ReaSpect/panels/
 --   inspectors/*.lua > ReaSpect/inspectors/
 --   ../EULA.md > EULA.md

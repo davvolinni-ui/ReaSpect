@@ -11,6 +11,7 @@ local controls = require('ReaSpect.widgets.controls')
 local track_panel = require('ReaSpect.panels.track')
 local item_panel = require('ReaSpect.panels.item')
 local channel_panel = require('ReaSpect.panels.channel')
+local meter = require('ReaSpect.widgets.meter')
 local rack = require('ReaSpect.widgets.rack')
 local item_actions = require('ReaSpect.core.item_actions')
 local track_actions = require('ReaSpect.core.track_actions')
@@ -235,6 +236,7 @@ end
 
 local function draw_frame()
   state.update()
+  meter.update_transport(state.project,state.selected_track)
   local edit_context={tostring(state.project),tostring(state.selected_track),tostring(state.active_take)}
   for _,track in ipairs(state.selected_tracks or {}) do edit_context[#edit_context+1]=tostring(track) end
   for _,item in ipairs(state.selected_items or {}) do edit_context[#edit_context+1]=tostring(item) end

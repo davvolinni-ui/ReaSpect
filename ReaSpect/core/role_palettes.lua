@@ -2,6 +2,8 @@
 -- Shade positions are semantic IDs, never track order or enabled-role count.
 local M={}
 M.presets={
+  {id='rps',name='RPS',colors={Drums=0x679AB6,Bass=0x398780,Guitars=0x28C6B2,Keys=0x81B0C8,Orchestral=0x7888AB,Vocals=0x9CA3CE,Utility=0x70818C},reference=0xB5C4CD,buses=0xC47DA4,drum_bus=0xC47DA4},
+  {id='rps2',name='RPS2',colors={Drums=0x538D9E,Bass=0x3E8882,Guitars=0x70A89A,Keys=0x82AFBF,Orchestral=0x859DA4,Vocals=0xA0C7BD,Utility=0x718890},reference=0xBBCBD0,buses=0x27D4BB,drum_bus=0x27D4BB},
   {id='classic',name='Classic',colors={Drums=0xC68A48,Bass=0x73965B,Guitars=0x588DB8,Keys=0x8A79B6,Orchestral=0xAC9864,Vocals=0xBD718D,Utility=0x579F98},reference=0x92979E,buses=0x788393},
   {id='cool',name='Cool',colors={Drums=0x579FD0,Bass=0x9275CB,Guitars=0x48ADAA,Keys=0xC676A1,Orchestral=0x82A66C,Vocals=0xD5A452,Utility=0xAA6D7C},reference=0x94A0AC,buses=0x6D8093},
   {id='neon',name='Neon',colors={Drums=0xEB4B91,Bass=0x36C7CD,Guitars=0x95C83D,Keys=0xEF943C,Orchestral=0x518DEA,Vocals=0xB36BE8,Utility=0xD8C947},reference=0xADB4BF,buses=0x7589A6},
@@ -14,6 +16,8 @@ local positions={drums=0,kick=0.05,snare=0.10,toms=0.15,hats=0.20,cymbals=0.25,o
   keys=0,piano=0.08,ep=0.16,organ=0.24,synth=0.32,pads=0.40,strings=0,brass=0.20,woodwinds=0.40,
   lead_vocal=0,backing=0.08,doubles=0.16,harmonies=0.24,adlibs=0.32,choir=0.40,returns=0,fx=0.20,buses=0,reference=0}
 local fallbacks={
+  rps={0x586670,0x70818C,0x527082,0x5A879D,0x398780,0x899AA5},
+  rps2={0x677C86,0x478683,0x477D8D,0x60847E,0x7B929B,0x65AAA4},
   classic={0x788393,0x92979E,0x8A9383,0x9D9184,0x938797,0x809895},
   cool={0x718B9F,0x8796AA,0x8D84A2,0x809D99,0xA29589,0xA18898},
   neon={0x7B8FA8,0x9CA9B8,0x759E9F,0xA691AC,0xA6A17D,0x9A889D},
@@ -40,6 +44,7 @@ function M.color(id,role,flat)
   if not preset then return end
   if role.id=='reference' then return preset.reference end
   if role.id=='buses' then return preset.buses end
+  if role.id=='drums' and preset.drum_bus then return preset.drum_bus end
   local base=preset.colors[role.group]
   return base and (flat and base or M.shade(base,role.id))
 end

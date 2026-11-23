@@ -5,7 +5,20 @@ local default_native={0x6B503A,0x826B4A,0x99855C,0x677A4E,0x7A9660,0x94B37F,0x72
   0x62A3C4,0x5982BA,0x5B5BA8,0x654A91,0x6C4275,0x6B3A5B,0x6B3843,0x6B4138}
 local default_colors={}
 for i,c in ipairs(default_native) do default_colors[i]=((c&255)<<16)|(c&0xFF00)|((c>>16)&255) end
-local M = {{name='ReaSpect',colors=default_colors}}
+local M = {
+  {name='ReaSpect',colors=default_colors},
+  {name='RPS',colors={
+    0x398780,0x329B90,0x29AD9D,0x28C6B2,0x65CDC2,0x9CDAD3,
+    0x527082,0x5A879D,0x679AB6,0x81B0C8,0xA5C3D2,
+    0x586670,0x70818C,0x899AA5,0xB5C4CD,0x9CA3CE,
+  }},
+  {name='RPS2',colors={
+    0x478683,0x559693,0x65AAA4,0x80BBB5,
+    0x477D8D,0x558D9E,0x6D9FAE,0x8DB4BF,
+    0x60847E,0x779C94,0x91B3AB,0xACC7BF,
+    0x677C86,0x7B929B,0x96AAB2,0xB1C2C7,
+  }},
+}
 local definitions = {
   {'Studio','C94C4C D47E3F D2B34C 7BAE57 4A9B78 4D8FB8 6574C7 9167B5'},
   {'Ocean','285F80 327E9E 409DB5 62B7BF 83C9BD 5AA691 397E79 426B91'},

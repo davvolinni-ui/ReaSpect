@@ -1,5 +1,7 @@
 local api=require('ReaSpect.core.reaper_api')
 local controls=require('ReaSpect.widgets.controls')
+local mixer_art=require('ReaSpect.widgets.mixer_art')
+local theme=require('ReaSpect.core.theme')
 local M={}
 
 local function is_midi(value) return value>=0 and (value&4096)~=0 end
@@ -71,10 +73,47 @@ local function audio_menu(ctx,title,entries,current,on_change)
   end
 end
 
+function M.draw_button(ctx,id,label,width,height)
+  if not (reaper.ImGui_InvisibleButton and reaper.ImGui_GetWindowDrawList) then
+    return reaper.ImGui_Button(ctx,label..'  ▾'..id,width,height)
+  end
+  local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
+  local hit=reaper.ImGui_InvisibleButton(ctx,id,width,height)
+  local hovered=reaper.ImGui_IsItemHovered(ctx)
+  local held=reaper.ImGui_IsItemActive and reaper.ImGui_IsItemActive(ctx)
+  local dl=reaper.ImGui_GetWindowDrawList(ctx)
+  local inset=height*0.19
+  local arrow_left=x+width-height
+  local fill=held and 0x090C0DAD or (hovered and 0x1012134D or 0x10121373)
+  reaper.ImGui_DrawList_AddRectFilled(dl,x,y,x+width,y+height,fill,inset)
+  reaper.ImGui_DrawList_AddCircleFilled(dl,arrow_left+height/2,y+height/2,height*0.37,0xDDE5E525)
+  local resize_font=reaper.ImGui_PushFont and reaper.ImGui_PopFont
+  if resize_font then
+    local body_size=(theme.font_sizes and theme.font_sizes.body) or 12
+    reaper.ImGui_PushFont(ctx,nil,theme.px(body_size*0.85))
+  end
+  local text_width,text_height=reaper.ImGui_CalcTextSize(ctx,label)
+  local label_width=width-height-inset
+  if text_width>label_width then
+    repeat
+      local last=utf8.offset(label,-1)
+      label=label:sub(1,(last or 1)-1)
+    until label=='' or reaper.ImGui_CalcTextSize(ctx,label..'…')<=label_width
+    if label~='' then label=label..'…' end
+  end
+  reaper.ImGui_DrawList_AddText(dl,x+inset,y+(height-text_height)/2,0xE3E7E7FF,label)
+  if not mixer_art.draw(ctx,dl,'input_arrow',arrow_left,y+height*0.31,height,height*0.38) then
+    reaper.ImGui_DrawList_AddText(dl,arrow_left+inset,y+(height-text_height)/2,0xC3C9CAFF,'▾')
+  end
+  if resize_font then reaper.ImGui_PopFont(ctx) end
+  return hit
+end
+
 function M.draw(ctx,track,width,state,on_change,height)
   local value=api.track.input(track)
   local popup='##input_sources_'..tostring(track)
-  local clicked=reaper.ImGui_Button(ctx,M.label(value)..'  ▾##input',width,height or 21)
+  local shown=M.label(value)
+  local clicked=M.draw_button(ctx,'##input',shown,width,height or 21)
   local _,values=api.record_inputs()
   local reset=controls.right_click(ctx)
   local changed,out=controls.choice(ctx,is_midi(value) and (value&~31) or value,values,-1)
@@ -85,7 +124,7 @@ function M.draw(ctx,track,width,state,on_change,height)
     if needs_reset then on_change(-1,false) end
   elseif changed then on_change(out,true) end
   if reaper.ImGui_IsItemHovered(ctx) then
-    reaper.ImGui_SetTooltip(ctx,'Input: '..M.label(value)..'\nClick: choose input source  •  Wheel: change input  •  Right-click: None')
+    reaper.ImGui_SetTooltip(ctx,'Input: '..shown..'\nClick: choose input source  •  Wheel: change input  •  Right-click: None')
   end
   if reaper.ImGui_BeginPopup(ctx,popup) then
     if reaper.ImGui_MenuItem(ctx,'None',nil,value<0) then on_change(-1,false) end

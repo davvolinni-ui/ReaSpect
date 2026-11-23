@@ -1,5 +1,6 @@
 local theme = require('ReaSpect.core.theme')
 local controls = require('ReaSpect.widgets.controls')
+local mixer_art = require('ReaSpect.widgets.mixer_art')
 local M = {drags={}}
 -- Read the live preference, not a saved copy of reaper.ini. Invalid or
 -- unavailable values retain the inspector's original range.
@@ -26,7 +27,7 @@ function M.draw(ctx, id, value, on_change, height, compact, ui_scale)
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx); local dl=reaper.ImGui_GetWindowDrawList(ctx)
   local cx=x+w/2
   local cap_h=math.min(h*0.55,math.min((compact and 48 or 52)*cap_scale,
-    math.max(38*cap_scale,h*0.20)))
+    math.max((compact and 43 or 38)*cap_scale,h*0.20)))
   local travel=math.max(1,h-cap_h)
   -- The reference fader's 0 dB resting point is about one third of the way
   -- down the slot. Use a curved dB scale instead of placing 0 dB near the top.
@@ -76,45 +77,54 @@ function M.draw(ctx, id, value, on_change, height, compact, ui_scale)
   end
   local wheeled,next_value=controls.wheel(ctx,value,1,min_db,max_db)
   if wheeled then out,changed=next_value,true end
-  reaper.ImGui_DrawList_AddRectFilled(dl,cx-u,y+4*u,cx+u,y+h-4*u,(theme.is_light and 0x747B83FF or 0x111315FF),u)
-  for _,v in ipairs({-54,-42,-30,-18,-6,0}) do
-    if v>=min_db and v<=max_db then
-    local yy=pos(v)
-    reaper.ImGui_DrawList_AddLine(dl,cx-3*u,yy,cx+3*u,yy,v==0 and 0x8C939866 or 0x555B6022,u)
+  if compact then
+    reaper.ImGui_DrawList_AddRectFilled(dl,x+u,y,x+w-u,y+h,0x242424FF)
+  end
+  local rail=compact and 1.5*u or u
+  reaper.ImGui_DrawList_AddRectFilled(dl,cx-rail,y+4*u,cx+rail,y+h-4*u,
+    compact and 0x0E1011FF or (theme.is_light and 0x747B83FF or 0x111315FF),u)
+  if not compact then
+    for _,v in ipairs({-54,-42,-30,-18,-6,0}) do
+      if v>=min_db and v<=max_db then
+        local yy=pos(v)
+        reaper.ImGui_DrawList_AddLine(dl,cx-3*u,yy,cx+3*u,yy,v==0 and 0x8C939866 or 0x555B6022,u)
+      end
     end
   end
   local capy=pos(out)
   local top,bottom=capy-cap_h/2,capy+cap_h/2
-  local inset=compact and u<1 and u or 3*u
-  local cap_l,cap_r=x+inset,x+w-inset
-  -- Raised cap with dark shoulders and the narrow light-gray center grip.
-  reaper.ImGui_DrawList_AddRectFilled(dl,cap_l+u,top+2*u,cap_r+u,bottom+2*u,0x090A0C55,5)
-  reaper.ImGui_DrawList_AddRectFilled(dl,cap_l,top,cap_r,bottom,(theme.is_light and 0x858D96FF or 0x171A1DFF),5)
-  reaper.ImGui_DrawList_AddRectFilled(dl,cap_l+u,top+u,cap_r-u,bottom-u,(theme.is_light and 0xD1D6DCFF or 0x55595BFF),4)
-  reaper.ImGui_DrawList_AddRectFilled(dl,cap_l+2*u,top+2*u,cap_r-2*u,bottom-2*u,(theme.is_light and 0xBEC5CDFF or 0x414547FF),3)
-  -- Quiet bevels on the shoulders and a recessed frame around the grip.
-  reaper.ImGui_DrawList_AddLine(dl,cap_l+3*u,top+2*u,cap_r-3*u,top+2*u,0xADB3B58C,u)
-  reaper.ImGui_DrawList_AddLine(dl,cap_l+2*u,top+4*u,cap_l+2*u,bottom-4*u,0x737A7D99,u)
-  reaper.ImGui_DrawList_AddLine(dl,cap_r-2*u,top+4*u,cap_r-2*u,bottom-4*u,0x252A2CBB,u)
-  reaper.ImGui_DrawList_AddLine(dl,cap_l+3*u,bottom-2*u,cap_r-3*u,bottom-2*u,0x252A2CFF,u)
-  local g=cap_scale
-  reaper.ImGui_DrawList_AddRectFilled(dl,cx-5*g,top+6*g,cx+5*g,bottom-6*g,(theme.is_light and 0x858D96FF or 0x292E31FF),3*g)
-  reaper.ImGui_DrawList_AddRectFilled(dl,cx-4*g,top+7*g,cx+4*g,bottom-7*g,0xBEC4C6FF,2*g)
-  if reaper.ImGui_DrawList_AddRectFilledMultiColor then
-    reaper.ImGui_DrawList_AddRectFilledMultiColor(dl,cx-3*g,top+8*g,cx+3*g,bottom-8*g,
-      0xCFD4D5FF,0xCFD4D5FF,0xA9B1B4FF,0xA9B1B4FF)
-  end
-  reaper.ImGui_DrawList_AddLine(dl,cx-2*g,top+7*g,cx+2*g,top+7*g,0xE5E8E9FF,g)
-  reaper.ImGui_DrawList_AddLine(dl,cx+3*g,top+9*g,cx+3*g,bottom-9*g,0x9AA2A5FF,g)
-  local groove_count=math.min(5,math.floor(math.max(0,cap_h/2-9*g)/(2*g)))
-  for i=-groove_count,groove_count do
-    local yy=capy+i*2*g
-    local left,right=cx-3*g,cx+3*g
-    if i==0 then
-      reaper.ImGui_DrawList_AddLine(dl,left,yy,right,yy,0xE0E4E5FF,g)
-    else
-      reaper.ImGui_DrawList_AddLine(dl,left,yy,right,yy,0x747D80FF,0.65*g)
-      reaper.ImGui_DrawList_AddLine(dl,left+0.5*g,yy+0.75*g,right-0.5*g,yy+0.75*g,0xD5DADBCC,0.65*g)
+  if not (compact and mixer_art.draw(ctx,dl,'fader',x,top,w,cap_h)) then
+    local inset=compact and u<1 and u or 3*u
+    local cap_l,cap_r=x+inset,x+w-inset
+    -- Raised cap with dark shoulders and the narrow light-gray center grip.
+    reaper.ImGui_DrawList_AddRectFilled(dl,cap_l+u,top+2*u,cap_r+u,bottom+2*u,0x090A0C55,5)
+    reaper.ImGui_DrawList_AddRectFilled(dl,cap_l,top,cap_r,bottom,(theme.is_light and 0x858D96FF or 0x171A1DFF),5)
+    reaper.ImGui_DrawList_AddRectFilled(dl,cap_l+u,top+u,cap_r-u,bottom-u,(theme.is_light and 0xD1D6DCFF or 0x55595BFF),4)
+    reaper.ImGui_DrawList_AddRectFilled(dl,cap_l+2*u,top+2*u,cap_r-2*u,bottom-2*u,(theme.is_light and 0xBEC5CDFF or 0x414547FF),3)
+    -- Quiet bevels on the shoulders and a recessed frame around the grip.
+    reaper.ImGui_DrawList_AddLine(dl,cap_l+3*u,top+2*u,cap_r-3*u,top+2*u,0xADB3B58C,u)
+    reaper.ImGui_DrawList_AddLine(dl,cap_l+2*u,top+4*u,cap_l+2*u,bottom-4*u,0x737A7D99,u)
+    reaper.ImGui_DrawList_AddLine(dl,cap_r-2*u,top+4*u,cap_r-2*u,bottom-4*u,0x252A2CBB,u)
+    reaper.ImGui_DrawList_AddLine(dl,cap_l+3*u,bottom-2*u,cap_r-3*u,bottom-2*u,0x252A2CFF,u)
+    local g=cap_scale
+    reaper.ImGui_DrawList_AddRectFilled(dl,cx-5*g,top+6*g,cx+5*g,bottom-6*g,(theme.is_light and 0x858D96FF or 0x292E31FF),3*g)
+    reaper.ImGui_DrawList_AddRectFilled(dl,cx-4*g,top+7*g,cx+4*g,bottom-7*g,0xBEC4C6FF,2*g)
+    if reaper.ImGui_DrawList_AddRectFilledMultiColor then
+      reaper.ImGui_DrawList_AddRectFilledMultiColor(dl,cx-3*g,top+8*g,cx+3*g,bottom-8*g,
+        0xCFD4D5FF,0xCFD4D5FF,0xA9B1B4FF,0xA9B1B4FF)
+    end
+    reaper.ImGui_DrawList_AddLine(dl,cx-2*g,top+7*g,cx+2*g,top+7*g,0xE5E8E9FF,g)
+    reaper.ImGui_DrawList_AddLine(dl,cx+3*g,top+9*g,cx+3*g,bottom-9*g,0x9AA2A5FF,g)
+    local groove_count=math.min(5,math.floor(math.max(0,cap_h/2-9*g)/(2*g)))
+    for i=-groove_count,groove_count do
+      local yy=capy+i*2*g
+      local left,right=cx-3*g,cx+3*g
+      if i==0 then
+        reaper.ImGui_DrawList_AddLine(dl,left,yy,right,yy,0xE0E4E5FF,g)
+      else
+        reaper.ImGui_DrawList_AddLine(dl,left,yy,right,yy,0x747D80FF,0.65*g)
+        reaper.ImGui_DrawList_AddLine(dl,left+0.5*g,yy+0.75*g,right-0.5*g,yy+0.75*g,0xD5DADBCC,0.65*g)
+      end
     end
   end
   local hovered=reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx)

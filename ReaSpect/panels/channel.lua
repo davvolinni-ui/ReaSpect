@@ -8,12 +8,23 @@ local rack = require('ReaSpect.widgets.rack')
 local theme = require('ReaSpect.core.theme')
 local pan = require('ReaSpect.core.pan')
 local input_selector = require('ReaSpect.widgets.input_selector')
+local mixer_art = require('ReaSpect.widgets.mixer_art')
+local track_actions = require('ReaSpect.core.track_actions')
 local M = {knob_drags={}}
 local CIRCLE_SEGMENTS=48
 local STRIP_SCALE=0.75
 local CONTROL_SCALE=0.9
-local STRIP_WIDTH=78
+local STRIP_WIDTH=88
+local MIN_STRIP_WIDTH=78
 local STRIP_STACK_SPACING=2
+local HEADER_HEIGHT=92
+local FOOTER_HEIGHT=41
+local INDEX_HEIGHT=19
+local BAY_TOP_PADDING=6
+local KNOB_WIDTH=26
+local AUX_HEIGHT=20
+local AUTOMATION_HEIGHT=24
+local MUTE_SOLO_HEIGHT=23
 local function compact_px(value,compact) return theme.px(compact and value*CONTROL_SCALE or value) end
 local function seconds() return reaper.time_precise and reaper.time_precise() or os.clock() end
 
@@ -43,32 +54,37 @@ local function automation_short(v)
   return ({[0]='A:Trm',[1]='A:R',[2]='A:T',[3]='A:W',[4]='A:L',[5]='A:LP'})[v] or 'A:Trm'
 end
 
-local function small_button(ctx, label, active, on, w, compact, on_set)
+local function small_button(ctx, label, active, on, w, compact, on_set, defeated)
   local kind=label:match('^([^#]+)')
-  local width,height=compact_px(w or (compact and 24 or 30),compact),compact_px(compact and 23 or 25,compact)
+  local width,height=compact_px(w or (compact and 24 or 30),compact),compact_px(compact and MUTE_SOLO_HEIGHT or 25,compact)
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
   local hit=reaper.ImGui_InvisibleButton(ctx,label,width,height)
   local hovered=reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx)
   local held=reaper.ImGui_IsItemActive and reaper.ImGui_IsItemActive(ctx)
-  local active_color=kind=='M' and 0xA54D5BFF or (kind=='S' and 0xB89B55FF or 0x666B6CFF)
-  local fill=active and active_color or (held and 0x686B6EFF or (hovered and 0x55585BFF or 0x3D4043FF))
-  if theme.is_light and not active then fill=held and 0xC4B4DEFF or (hovered and 0xDED5EDFF or theme.colors.frame) end
   local dl=reaper.ImGui_GetWindowDrawList(ctx)
-  reaper.ImGui_DrawList_AddRectFilled(dl,x+1,y+1,x+width-1,y+height-1,(theme.is_light and theme.colors.border or 0x191B1DFF),2)
-  reaper.ImGui_DrawList_AddRectFilled(dl,x+2,y+2,x+width-2,y+height-2,fill,1)
-  reaper.ImGui_DrawList_AddLine(dl,x+3,y+2,x+width-3,y+2,0xB1B4B430,1)
-  local large=reaper.ImGui_PushFont and reaper.ImGui_PopFont
-  if large then reaper.ImGui_PushFont(ctx,nil,theme.px(compact and ((theme.font_sizes and theme.font_sizes.button) or 14) or 18)) end
-  local tw,th=reaper.ImGui_CalcTextSize(ctx,kind)
-  local tx,ty=x+(width-tw)/2,y+(height-th)/2-1
-  reaper.ImGui_DrawList_AddText(dl,tx,ty,(theme.is_light and not active and theme.colors.text or 0xE8E9E9FF),kind)
-  if large then reaper.ImGui_PopFont(ctx) end
+  local sprite=kind=='M' and (active and 'mute_on' or 'mute_off')
+    or (active and 'solo_on' or (defeated and 'solo_defeat' or 'solo_off'))
+  if not mixer_art.button(ctx,dl,sprite,x,y,width,height,hovered,held) then
+    local active_color=kind=='M' and 0xA54D5BFF or (kind=='S' and 0xB89B55FF or 0x666B6CFF)
+    local fill=active and active_color or (held and 0x686B6EFF or (hovered and 0x55585BFF or 0x3D4043FF))
+    if theme.is_light and not active then fill=held and 0xC4B4DEFF or (hovered and 0xDED5EDFF or theme.colors.frame) end
+    reaper.ImGui_DrawList_AddRectFilled(dl,x+1,y+1,x+width-1,y+height-1,(theme.is_light and theme.colors.border or 0x191B1DFF),2)
+    reaper.ImGui_DrawList_AddRectFilled(dl,x+2,y+2,x+width-2,y+height-2,fill,1)
+    reaper.ImGui_DrawList_AddLine(dl,x+3,y+2,x+width-3,y+2,0xB1B4B430,1)
+    local large=reaper.ImGui_PushFont and reaper.ImGui_PopFont
+    if large then reaper.ImGui_PushFont(ctx,nil,theme.px(compact and ((theme.font_sizes and theme.font_sizes.button) or 14) or 18)) end
+    local tw,th=reaper.ImGui_CalcTextSize(ctx,kind)
+    local tx,ty=x+(width-tw)/2,y+(height-th)/2-1
+    reaper.ImGui_DrawList_AddText(dl,tx,ty,(theme.is_light and not active and theme.colors.text or 0xE8E9E9FF),kind)
+    if large then reaper.ImGui_PopFont(ctx) end
+  end
   if reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx) and reaper.ImGui_SetTooltip then
     local tip = label:match('^([^#]+)') or label
     local tips = {M='Mute', S='Solo', ARM='Record arm', MON='Input monitor'}
     local extra=tip=='M' and '\nShift: this track only  •  Ctrl: unmute all  •  Ctrl+Alt: exclusive mute  •  Alt: mute others'
       or (tip=='S' and '\nShift: this track only  •  Ctrl: unsolo all  •  Ctrl+Alt: exclusive solo  •  Ctrl+Shift: solo defeat  •  Alt: ignore routing' or '')
-    reaper.ImGui_SetTooltip(ctx, (tips[tip] or tip)..extra)
+    local title=defeated and 'Solo defeat enabled' or (tips[tip] or tip)
+    reaper.ImGui_SetTooltip(ctx,title..extra)
   end
   local changed,out=controls.toggle(ctx,active,false)
   if changed and on_set then on_set(out)
@@ -186,14 +202,16 @@ end
 
 local function automation_button(ctx, mode, on_click, compact, on_change)
   local u=compact_px(1,compact)
-  local w,h=compact_px(compact and 24 or 30,compact),compact_px(compact and 20 or 24,compact)
+  local w,h=compact_px(compact and 24 or 30,compact),compact_px(AUTOMATION_HEIGHT,compact)
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
   local dl=reaper.ImGui_GetWindowDrawList(ctx)
   local hit=reaper.ImGui_InvisibleButton(ctx,'##automation',w,h)
   local hovered=reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx)
   local held=reaper.ImGui_IsItemActive and reaper.ImGui_IsItemActive(ctx)
   local bright=hit or held or seconds() < (M.automation_flash_until or 0)
-  if dl and reaper.ImGui_DrawList_AddLine and reaper.ImGui_DrawList_AddCircleFilled then
+  local sprite=({[0]='env_trim','env_read','env_touch','env_write','env_latch','env_preview'})[mode] or 'env_trim'
+  if not mixer_art.button(ctx,dl,sprite,x,y,w,h,hovered,bright)
+      and dl and reaper.ImGui_DrawList_AddLine and reaper.ImGui_DrawList_AddCircleFilled then
     local ink=bright and 0xF4F7F7FF or (hovered and 0xD3D7D8FF or 0xAFB4B7FF)
     if theme.is_light and not bright then ink=hovered and theme.colors.accent or 0x606977FF end
     if bright and reaper.ImGui_DrawList_AddRectFilled then
@@ -223,15 +241,17 @@ local function phase_button(ctx, active, on_click, compact)
   local w,h=compact_px(compact and 24 or 30,compact),compact_px(compact and 20 or 24,compact)
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
   local dl=reaper.ImGui_GetWindowDrawList(ctx)
+  local hit=reaper.ImGui_InvisibleButton(ctx,'##phase',w,h)
   local col=active and 0xF5B35AFF or 0xB9BDC0FF
   if theme.is_light then col=active and theme.colors.gold or 0x606977FF end
-  if dl and reaper.ImGui_DrawList_AddCircle then
+  if not mixer_art.item(ctx,dl,active and 'phase_inv' or 'phase_norm',x,y,w,h)
+      and dl and reaper.ImGui_DrawList_AddCircle then
     local cx,cy=x+w/2,y+h/2
     reaper.ImGui_DrawList_AddCircleFilled(dl,cx,cy,(compact and 9 or 11)*u,(theme.is_light and theme.colors.frame or 0x303337FF),CIRCLE_SEGMENTS)
     reaper.ImGui_DrawList_AddCircle(dl,cx,cy,(compact and 6 or 8)*u,col,CIRCLE_SEGMENTS,2*u)
     reaper.ImGui_DrawList_AddLine(dl,cx-6*u,cy+6*u,cx+6*u,cy-6*u,col,2*u)
   end
-  if reaper.ImGui_InvisibleButton(ctx,'##phase',w,h) then on_click(not active) end
+  if hit then on_click(not active) end
   local changed,out=controls.toggle(ctx,active,false)
   if changed then on_click(out) end
   if reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx) and reaper.ImGui_SetTooltip then
@@ -266,13 +286,13 @@ end
 
 local function knob(ctx, id, value, minv, maxv, ring, reset, tooltip, feedback, compact)
   local u=compact_px(1,compact)
-  local w,h=compact_px(compact and 36 or 50,compact),compact_px(compact and 30 or 38,compact)
+  local w,h=compact_px(compact and KNOB_WIDTH or 50,compact),compact_px(compact and 26 or 38,compact)
   if not reaper.ImGui_InvisibleButton then
     local changed, out = reaper.ImGui_SliderDouble(ctx, id, value, minv, maxv, '%.2f')
     return changed, out, false
   end
   local x, y = reaper.ImGui_GetCursorScreenPos(ctx); local dl = reaper.ImGui_GetWindowDrawList(ctx)
-  local cx,cy=x+w/2,y+(compact and 16 or 17)*u
+  local cx,cy=x+w/2,y+(compact and 13 or 17)*u
   reaper.ImGui_InvisibleButton(ctx, id, w, h)
   local changed, out = false, value
   local active=reaper.ImGui_IsItemActive and reaper.ImGui_IsItemActive(ctx)
@@ -323,10 +343,30 @@ local function knob(ctx, id, value, minv, maxv, ring, reset, tooltip, feedback, 
     reaper.ImGui_SetTooltip(ctx,(tooltip or 'Control')..': '..shown..'\nShift/Ctrl-drag: fine adjust  •  Ctrl+Shift: this track only  •  Alt-drag: return to start  •  Right/double-click: reset')
   end
   local norm=math.max(0,math.min(1,(out-minv)/math.max(0.0001,maxv-minv)))
+  local a1,a2=math.pi*0.75,math.pi*2.25
+  local angle=a1+(a2-a1)*norm
+  local width_knob=feedback=='width'
+  local knob_size=(width_knob and 20 or 23)*u
+  local knob_height=knob_size*1.1
+  if dl and reaper.ImGui_DrawList_AddCircleFilled
+      and mixer_art.draw(ctx,dl,'pan',cx-knob_size/2,cy-knob_height/2,knob_size,knob_height) then
+    local ink=out<0 and width_knob and theme.accent_color or 0xA5CFD0FF
+    local radius=(width_knob and 8 or 8.5)*u
+    if width_knob then
+      draw_arc(dl,cx,cy,radius,a1,a2,0x244044FF,2*u)
+      local half=(a2-a1)*0.5*math.abs(out)
+      local center=(a1+a2)/2
+      draw_arc(dl,cx,cy,radius,center-half,center+half,ink,1.6*u)
+      reaper.ImGui_DrawList_AddCircleFilled(dl,cx,cy,3.5*u,0xD6DEDEFF,CIRCLE_SEGMENTS)
+      angle=out<0 and center-half or center+half
+    end
+    reaper.ImGui_DrawList_AddCircleFilled(dl,cx+math.cos(angle)*radius,cy+math.sin(angle)*radius,
+      (hovered or active) and 2.4*u or 2*u,ink,CIRCLE_SEGMENTS)
+    return changed and not reset_hit,out,reset_hit
+  end
   -- The open-bottom halo runs from the lower-left endpoint, over the top,
   -- to the lower-right endpoint. Pan fills one side from center; width fills
   -- symmetrically, using gold for positive and violet for negative values.
-  local a1,a2=math.pi*0.75,math.pi*2.25
   local center=(a1+a2)/2
   local pan_a1,pan_a2=math.pi*0.5,math.pi*2.5
   local angle=pan_a1+(pan_a2-pan_a1)*norm
@@ -375,19 +415,49 @@ local function knob(ctx, id, value, minv, maxv, ring, reset, tooltip, feedback, 
   return changed and not reset_hit, out, reset_hit
 end
 
-local function input_button(ctx, track, width, state)
+local function input_button(ctx, track, width, height, state)
   input_selector.draw(ctx,track,width,state,function(value,preserve_channel)
     edit(state,'Set record input',function(t,v)
       api.track.set_input(t,input_selector.source_value(api.track.input(t),v,preserve_channel))
     end,value)
-  end,theme.px(18*CONTROL_SCALE))
+  end,height)
+end
+
+local function record_mode_button(ctx,track,width,height)
+  local mode=api.track.recmode(track)
+  local label=mode==2 and 'off' or ((mode==0 or mode==7 or mode==8) and 'in' or 'out')
+  if input_selector.draw_button(ctx,'##record_mode',label,width,height) then
+    api.show_native_track_menu('track_input',track)
+  end
+  if reaper.ImGui_IsItemHovered(ctx) and reaper.ImGui_SetTooltip then
+    reaper.ImGui_SetTooltip(ctx,'Record mode • Click for REAPER recording options')
+  end
+end
+
+local function input_fx_button(ctx,track,width,height)
+  local count=reaper.TrackFX_GetRecCount and reaper.TrackFX_GetRecCount(track) or 0
+  local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
+  if reaper.ImGui_InvisibleButton(ctx,'##input_fx',width,height) then
+    track_actions.queue('input_fx',{track})
+  end
+  local dl=reaper.ImGui_GetWindowDrawList(ctx)
+  if not mixer_art.item(ctx,dl,count>0 and 'input_fx_on' or 'input_fx_empty',x,y,width,height) then
+    reaper.ImGui_DrawList_AddRectFilled(dl,x,y,x+width,y+height,0x191D1EFF,2)
+    reaper.ImGui_DrawList_AddText(dl,x+2,y+2,count>0 and 0xA5CFD0FF or 0xCBCFD0FF,'IN FX')
+  end
+  if reaper.ImGui_IsItemHovered(ctx) and reaper.ImGui_SetTooltip then
+    reaper.ImGui_SetTooltip(ctx,('Input FX (%d) • Open this track’s input FX chain'):format(count))
+  end
 end
 
 local function arm_button(ctx, track, active, automatic, on_click)
   local u=theme.px(CONTROL_SCALE)
   local x, y = reaper.ImGui_GetCursorScreenPos(ctx)
   local dl = reaper.ImGui_GetWindowDrawList(ctx)
-  if dl and reaper.ImGui_DrawList_AddCircleFilled then
+  local hit=reaper.ImGui_InvisibleButton and reaper.ImGui_InvisibleButton(ctx,'##arm',26*u,26*u)
+  local sprite=automatic and (active and 'arm_auto_on' or 'arm_auto') or (active and 'arm_on' or 'arm_off')
+  if not mixer_art.item(ctx,dl,sprite,x,y,26*u,26*u)
+      and dl and reaper.ImGui_DrawList_AddCircleFilled then
     local cx,cy=x+13*u,y+13*u
     reaper.ImGui_DrawList_AddCircleFilled(dl,cx,cy,13*u,(theme.is_light and theme.colors.frame or 0x25282BFF),CIRCLE_SEGMENTS)
     if theme.is_light and reaper.ImGui_DrawList_AddCircle then
@@ -411,7 +481,7 @@ local function arm_button(ctx, track, active, automatic, on_click)
     end
   end
   if reaper.ImGui_InvisibleButton then
-    if reaper.ImGui_InvisibleButton(ctx,'##arm',26*u,26*u) then
+    if hit then
       local ctrl,alt=key_mods(ctx)
       if ctrl and alt then
         undo.edit('Exclusive record arm',function()
@@ -445,15 +515,17 @@ local function monitor_button(ctx, mode, on_click, width, compact, track)
   local u=compact_px(1,compact)
   local w,h=compact_px(width or 30,compact),compact_px(compact and 20 or 22,compact)
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx); local dl=reaper.ImGui_GetWindowDrawList(ctx)
+  local hit=reaper.ImGui_InvisibleButton and reaper.ImGui_InvisibleButton(ctx,'##monitor',w,h)
   local active=mode~=0; local col=active and (mode==2 and 0xE0B64DFF or 0xD5D8DAFF) or 0x697076FF
   if theme.is_light then col=active and (mode==2 and theme.colors.gold or theme.colors.accent) or 0x697076FF end
-  if dl and reaper.ImGui_DrawList_AddLine then
+  local sprite=({[0]='monitor_off','monitor_on','monitor_auto'})[mode] or 'monitor_off'
+  if not mixer_art.item(ctx,dl,sprite,x,y,w,h) and dl and reaper.ImGui_DrawList_AddLine then
     local cx=x+w/2
     reaper.ImGui_DrawList_AddCircleFilled(dl,cx,y+3*u,1.4*u,col,24)
     for i=0,2 do draw_arc(dl,cx,y+4*u,(6+i*4)*u,math.pi*0.25,math.pi*0.75,col,2*u) end
   end
   if reaper.ImGui_InvisibleButton then
-    if reaper.ImGui_InvisibleButton(ctx,'##monitor',w,h) then on_click((mode+1)%3) end
+    if hit then on_click((mode+1)%3) end
     if track and reaper.ImGui_IsItemClicked and reaper.ImGui_IsItemClicked(ctx,1) then
       local _,_,shift=key_mods(ctx)
       if shift then api.show_native_track_menu('track_input',track)
@@ -523,22 +595,27 @@ local function routing_button(ctx, track, on_click, compact)
   local w,h=compact_px(compact and 24 or 30,compact),(compact and 26 or 36)*u
   local x, y = reaper.ImGui_GetCursorScreenPos(ctx); local dl = reaper.ImGui_GetWindowDrawList(ctx)
   local route=api.routing_state(track)
+  local sent=route.sends+route.hardware>0
+  local received=route.receives>0
   local palette=theme.routing_colors
-  if dl and reaper.ImGui_DrawList_AddRectFilled then
+  local invisible=reaper.ImGui_InvisibleButton
+  local hit
+  if invisible then hit=invisible(ctx,'##routing',w,h)
+  else hit=reaper.ImGui_Button(ctx,'I/O##routing',w,h) end
+  local sprite='io'..(sent and '_s' or '')..(received and '_r' or '')..(route.parent and '' or '_dis')
+  if not mixer_art.item(ctx,dl,sprite,x,y,w,h) and dl and reaper.ImGui_DrawList_AddRectFilled then
     reaper.ImGui_DrawList_AddRectFilled(dl,x+1,y+1,x+w-1,y+h-1,(theme.is_light and theme.colors.frame or 0x3A3D3FFF),3)
     local function stripe(yy,active,tint)
       reaper.ImGui_DrawList_AddRectFilled(dl,x+5*u,y+yy*u,x+w-5*u,y+(yy+4)*u,active and tint or palette.inactive,2*u)
     end
     stripe(compact and 4 or 7,route.parent,palette.parent)
-    stripe(compact and 11 or 16,route.sends+route.hardware>0,palette.send)
-    stripe(compact and 18 or 25,route.receives>0,palette.receive)
+    stripe(compact and 11 or 16,sent,palette.send)
+    stripe(compact and 18 or 25,received,palette.receive)
   end
-  if reaper.ImGui_InvisibleButton then
-    if reaper.ImGui_InvisibleButton(ctx, '##routing', w, h) and on_click then on_click() end
-    if reaper.ImGui_IsItemClicked and reaper.ImGui_IsItemClicked(ctx,1) then
-      api.show_native_track_menu('track_routing',track)
-    end
-  elseif reaper.ImGui_Button(ctx, 'I/O##routing', w, h) then on_click() end
+  if hit and on_click then on_click() end
+  if invisible and reaper.ImGui_IsItemClicked and reaper.ImGui_IsItemClicked(ctx,1) then
+    api.show_native_track_menu('track_routing',track)
+  end
   if reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx) and reaper.ImGui_SetTooltip then
     reaper.ImGui_SetTooltip(ctx,string.format(
       'Routing: Master/Parent %s  •  %d sends  •  %d hardware outputs  •  %d receives',
@@ -546,29 +623,27 @@ local function routing_button(ctx, track, on_click, compact)
   end
 end
 
-local function muted_track_color(native)
-  if not native or native == 0 then return 0x68696BFF end
-  local r, g, b = color.native_to_rgb(native)
-  -- Preserve the track's actual hue: the reference shows distinct gray,
-  -- blue, green and mauve channel tops, not one universal mauve tint.
-  r, g, b = 0.15 + r * 0.55, 0.15 + g * 0.55, 0.15 + b * 0.55
-  return (math.floor(math.min(1, r) * 255 + 0.5) << 24)
-    | (math.floor(math.min(1, g) * 255 + 0.5) << 16)
-    | (math.floor(math.min(1, b) * 255 + 0.5) << 8) | 0xFF
+local function blend_color(base,tint,amount)
+  local function channel(shift)
+    local from,to=(base>>shift)&255,(tint>>shift)&255
+    return math.floor(from+(to-from)*amount+0.5)<<shift
+  end
+  return channel(24)|channel(16)|channel(8)|0xFF
 end
 
-local function footer_track_color(native)
-  if not native or native == 0 then return 0xA7A7A9FF end
-  local r,g,b=color.native_to_rgb(native)
-  return (math.floor((0.48+r*0.28)*255+0.5)<<24)
-    | (math.floor((0.48+g*0.28)*255+0.5)<<16)
-    | (math.floor((0.48+b*0.28)*255+0.5)<<8) | 0xFF
+local function number_text_color(background)
+  local function linear_channel(shift)
+    local value=((background>>shift)&255)/255
+    if value<=0.04045 then return value/12.92 end
+    return ((value+0.055)/1.055)^2.4
+  end
+  local luminance=0.2126*linear_channel(24)+0.7152*linear_channel(16)+0.0722*linear_channel(8)
+  return luminance>=0.179 and 0x000000FF or 0xFFFFFFFF
 end
 
-local function draw_compact(ctx,state,ah,expanded,narrow)
+local function draw_compact(ctx,state,strip_w,ah,expanded,narrow)
   local t=state.selected_track
   local u=theme.px(STRIP_SCALE)
-  local strip_w=theme.px(STRIP_WIDTH)
   local right_padding=3*u
   -- Keep the compact controls intact; an exceptionally short parent panel
   -- can scroll instead of silently clipping its footer and lower buttons.
@@ -585,17 +660,50 @@ local function draw_compact(ctx,state,ah,expanded,narrow)
       reaper.ImGui_Dummy(ctx,0,2)
     end
     local strip_font=reaper.ImGui_PushFont and reaper.ImGui_PopFont
-    if strip_font then reaper.ImGui_PushFont(ctx,nil,theme.px(theme.font_sizes.body or 12)) end
+    local body_font_size=theme.px(theme.font_sizes.body or 12)
+    if strip_font then reaper.ImGui_PushFont(ctx,nil,body_font_size) end
     local name=api.track.name(t)
-    if name=='' then name='Track' end
+    local number=reaper.GetMediaTrackInfo_Value(t,'IP_TRACKNUMBER') or 0
+    if name=='' and number<0 then name='Master' end
     local zx,zy=reaper.ImGui_GetCursorScreenPos(ctx)
     local zw=reaper.ImGui_GetContentRegionAvail(ctx) or strip_w
     local window_x,window_y=reaper.ImGui_GetWindowPos(ctx)
     local window_w,window_h=reaper.ImGui_GetWindowSize(ctx)
     local dl=reaper.ImGui_GetWindowDrawList(ctx)
-    local header_h=(expanded and 64 or 40)*u
-    reaper.ImGui_DrawList_AddRectFilled(dl,window_x,window_y,window_x+window_w,zy+header_h,muted_track_color(api.track.color(t)))
-    reaper.ImGui_DrawList_AddLine(dl,window_x+2,window_y+1,window_x+window_w-2,window_y+1,0xFFFFFF25,1)
+    local native=api.track.color(t)
+    local header_h=(expanded and HEADER_HEIGHT or 40)*u
+    local track_color=native and native~=0 and color.native_to_rgba(native)
+    local header_bg=track_color or 0x292C2DFF
+    local index_bg=track_color or 0xE3DDDEFF
+    local body_bg=0x3B393DFF
+    if track_color then body_bg=blend_color(body_bg,track_color,0.20) end
+    local footer_y=window_y+window_h-FOOTER_HEIGHT*u
+    local index_h=INDEX_HEIGHT*u
+    local index_y=window_y+window_h-index_h
+    local body_y=zy+header_h
+    local right=window_x+window_w
+    reaper.ImGui_DrawList_AddRectFilled(dl,window_x,zy,right,body_y,header_bg)
+    reaper.ImGui_DrawList_AddRectFilled(dl,window_x,body_y,right,index_y,body_bg)
+    if not mixer_art.draw(ctx,dl,'shade',window_x,body_y,window_w,index_y-body_y)
+        and reaper.ImGui_DrawList_AddRectFilledMultiColor then
+      reaper.ImGui_DrawList_AddRectFilledMultiColor(dl,window_x,body_y,right,index_y,
+        0x06080A0A,0x06080A0A,0x06080A5E,0x06080A5E)
+    end
+    reaper.ImGui_DrawList_AddLine(dl,window_x,zy,window_x+window_w,zy,0xFFFFFF18,1)
+    reaper.ImGui_DrawList_AddLine(dl,window_x+window_w-1,zy,window_x+window_w-1,window_y+window_h,0x101213BB,1)
+    local button_width=theme.px(26*CONTROL_SCALE)
+    if expanded then
+      local input_x=zx+6*u
+      local input_w=zw-12*u
+      local row_h=22*u
+      local mode_y=zy+32*u
+      reaper.ImGui_SetCursorScreenPos(ctx,input_x,zy+6*u)
+      input_button(ctx,t,input_w,row_h,state)
+      reaper.ImGui_SetCursorScreenPos(ctx,input_x,mode_y)
+      record_mode_button(ctx,t,input_w*0.55,row_h)
+      reaper.ImGui_SetCursorScreenPos(ctx,zx+zw-6*u-button_width,mode_y-u)
+      input_fx_button(ctx,t,button_width,row_h+4*u)
+    end
     local panmode=pan.effective_mode(t)
     local left_value=panmode==6 and api.track.dualpan_l(t) or api.track.pan(t)
     local left_native=panmode==6 and api.track.set_dualpan_l or api.track.set_pan
@@ -603,16 +711,24 @@ local function draw_compact(ctx,state,ah,expanded,narrow)
       local mode=pan.effective_mode(tr)
       if (panmode==6 and mode==6) or (panmode~=6 and mode~=6) then left_native(tr,value) end
     end
-    local pan_x=zx+8*u
-    local width_x=zx+zw-45*u
-    reaper.ImGui_SetCursorScreenPos(ctx,pan_x,zy+2*u)
+    local paired=panmode==5 or panmode==6
+    local knob_w=compact_px(KNOB_WIDTH,true)
+    local knob_center=zx+zw/2
+    local knob_y=zy+(expanded and 59 or 4)*u
+    local pan_x=knob_center-knob_w/2-(paired and (knob_w/2+u) or 0)
+    local width_x=knob_center+u
+    if paired then
+      local h=compact_px(KNOB_WIDTH,true)
+      reaper.ImGui_DrawList_AddRectFilled(dl,pan_x,knob_y+u,width_x+knob_w,knob_y+h-u,0x15191ABF,h/2)
+    end
+    reaper.ImGui_SetCursorScreenPos(ctx,pan_x,knob_y)
     local changed,out,reset=knob(ctx,'##compact_pan',left_value,-1,1,0xE7E8E3FF,panmode==6 and -1 or 0,panmode==6 and 'Left pan' or 'Pan',nil,true)
     if reset then control_edit(ctx,state,t,'Reset track pan',left_setter,out)
     else undo.gesture(ctx,'compact_pan','Set track pan',changed,function()
       control_each(state,t,ctx,function(tr) left_setter(tr,out) end)
     end) end
-    if panmode==5 or panmode==6 then
-      reaper.ImGui_SetCursorScreenPos(ctx,width_x,zy+2*u)
+    if paired then
+      reaper.ImGui_SetCursorScreenPos(ctx,width_x,knob_y)
       local second_value=panmode==6 and api.track.dualpan_r(t) or api.track.width(t)
       local second_native=panmode==6 and api.track.set_dualpan_r or api.track.set_width
       local function second_setter(tr,value)
@@ -627,45 +743,24 @@ local function draw_compact(ctx,state,ah,expanded,narrow)
         control_each(state,t,ctx,function(tr) second_setter(tr,wout) end)
       end) end
     end
-    if expanded then
-      reaper.ImGui_SetCursorScreenPos(ctx,zx+4*u,zy+40*u)
-      input_button(ctx,t,math.min(56*u,zw-38*u),state)
-      local resume_x,resume_y=reaper.ImGui_GetCursorScreenPos(ctx)
-      reaper.ImGui_SetCursorScreenPos(ctx,zx+zw-theme.px(26*CONTROL_SCALE)-right_padding,zy+40*u)
-      arm_button(ctx,t,api.track.arm(t),api.track.auto_arm(t),
-        function(v) edit(state,'Set record arm',api.track.set_arm,v) end)
-      reaper.ImGui_SetCursorScreenPos(ctx,resume_x,resume_y)
-      reaper.ImGui_Dummy(ctx,0,u)
-    else
-      reaper.ImGui_SetCursorScreenPos(ctx,zx,zy+40*u)
-    end
-    local value_text=string.format('%.2f',fader_db(api.track.volume(t)))
-    if strip_font then reaper.ImGui_PushFont(ctx,nil,theme.px(theme.font_sizes.readout or 11)) end
-    local tw=reaper.ImGui_CalcTextSize(ctx,value_text)
-    if reaper.ImGui_SetCursorPosX and reaper.ImGui_GetCursorPosX then
-      reaper.ImGui_SetCursorPosX(ctx,reaper.ImGui_GetCursorPosX(ctx)+math.max(0,(zw-tw)/2-5*u))
-    end
-    reaper.ImGui_TextDisabled(ctx,value_text)
-    if strip_font then reaper.ImGui_PopFont(ctx) end
-    local _,by=reaper.ImGui_GetCursorScreenPos(ctx)
+    local by=zy+header_h+BAY_TOP_PADDING*u
     local bx=zx
     -- Anchor to the actual child window, not the content cursor (which includes
     -- theme-dependent padding). Both footer bands finish at the visible edge.
-    local footer_y=window_y+window_h-41*u
-    local bottom_y=footer_y-2*u
-    local travel=math.max(50*u,bottom_y-by)
+    local record_h=expanded and compact_px(2*AUX_HEIGHT,true) or 0
+    local record_y=footer_y-record_h-2*u
+    local bay_bottom=record_y-(expanded and 2*u or 0)
+    local travel=math.max(1,bay_bottom-by)
     local reduction=meter.read_gain_reduction(t)
     -- Reserve the widest scaled button as well as the fader and its gap.
     -- Their scales differ, so a fixed gain-reduction width can push the
     -- right-hand controls past the strip's content edge.
-    local button_width=theme.px(26*CONTROL_SCALE)
-    local gr_width=math.max(0,math.min(10*u,zw-36*u-28*u-2*u-button_width-right_padding))
+    local buttons_x=zx+zw-button_width-right_padding
+    local gr_width=math.max(0,math.min(10*u,buttons_x-bx-36*u-28*u-2*u))
     local fader_x=bx+36*u+gr_width
-    local buttons_x=fader_x+28*u+2*u
-    reaper.ImGui_DrawList_AddRectFilled(dl,bx,by,bx+zw,by+travel,(theme.is_light and theme.colors.panel or 0x242629FF),1)
     local peak_l,peak_r=api.track.peak(t)
     reaper.ImGui_SetCursorScreenPos(ctx,bx,by)
-    if strip_font then reaper.ImGui_PushFont(ctx,nil,theme.px(theme.font_sizes.readout or 11)) end
+    if strip_font then reaper.ImGui_PushFont(ctx,nil,theme.px((theme.font_sizes.readout or 11)*0.8)) end
     meter.draw(ctx,peak_l,peak_r,36*u,'compact_'..tostring(t),travel,api.track.arm(t),t,u)
     if strip_font then reaper.ImGui_PopFont(ctx) end
     if gr_width>0 then
@@ -679,55 +774,78 @@ local function draw_compact(ctx,state,ah,expanded,narrow)
     else undo.gesture(ctx,'compact_volume','Set track volume',fchanged,function()
       control_each(state,t,ctx,function(tr) api.track.set_volume(tr,lin(fvalue)) end)
     end) end
-    local monitor_y=math.max(by-theme.px(16*CONTROL_SCALE),zy+40*u+theme.px(26*CONTROL_SCALE)+2*u)
-    local button_y=expanded and math.max(by+14*u,monitor_y+theme.px(20*CONTROL_SCALE)+STRIP_STACK_SPACING*u) or by+4*u
-    local button_step=theme.px(23*CONTROL_SCALE)+STRIP_STACK_SPACING*u
+    local button_y=by
+    local mute_solo_height=compact_px(MUTE_SOLO_HEIGHT,true)
     reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,button_y)
     small_button(ctx,'M##compact_mute',api.track.mute(t),function()
       local ctrl,alt,shift=key_mods(ctx); set_mute_group(state,t,ctrl,alt,shift)
     end,24,true,function(v) edit(state,'Set track mute',api.track.set_mute,v) end)
-    reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,button_y+button_step)
+    reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,button_y+mute_solo_height)
     small_button(ctx,'S##compact_solo',api.track.solo(t),function()
       local ctrl,alt,shift=key_mods(ctx); set_solo_group(state,t,ctrl,alt,shift)
-    end,24,true,function(v) edit(state,'Set track solo',api.track.set_solo,v) end)
+    end,24,true,function(v) edit(state,'Set track solo',api.track.set_solo,v) end,
+      (reaper.GetMediaTrackInfo_Value(t,'B_SOLO_DEFEAT') or 0)>0)
     if expanded then
-      reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,monitor_y)
-      monitor_button(ctx,api.track.monitor(t),function(v) edit(state,'Set input monitoring',api.track.set_monitor,v) end,24,true,t)
-      reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,button_y+2*button_step+3*u)
+      local routing_y=button_y+2*(mute_solo_height+STRIP_STACK_SPACING*u)
+      reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,routing_y)
       routing_button(ctx,t,function() api.show_routing(t) end,true)
-    end
-
-    if expanded then
-      -- Position each control independently: placing the monitor above M/S
-      -- must not move the routing row back over those buttons.
-      reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,bottom_y-theme.px(40*CONTROL_SCALE)-STRIP_STACK_SPACING*u)
+      local aux_height=compact_px(AUX_HEIGHT,true)
+      local automation_height=compact_px(AUTOMATION_HEIGHT,true)
+      local gap=STRIP_STACK_SPACING*u
+      local fx_gap=5*u
+      local automation_y=routing_y+button_width+gap
+      local fx_space=record_y+record_h-aux_height-automation_height-automation_y-fx_gap
+      local fx_height=math.min(mute_solo_height,fx_space/1.8)
+      if not narrow and fx_height>=compact_px(22,true) then
+        local power_height=fx_height*0.8
+        reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,automation_y)
+        rack.draw_fx_header(ctx,t,state,true,compact_px(24,true),fx_height,power_height)
+        automation_y=automation_y+fx_height+power_height+fx_gap
+      end
+      local record_center=record_y+record_h/2
+      reaper.ImGui_SetCursorScreenPos(ctx,zx+2*u,record_center-aux_height/2)
+      monitor_button(ctx,api.track.monitor(t),function(v) edit(state,'Set input monitoring',api.track.set_monitor,v) end,24,true,t)
+      reaper.ImGui_SetCursorScreenPos(ctx,fader_x+14*u-button_width/2,record_center-button_width/2)
+      arm_button(ctx,t,api.track.arm(t),api.track.auto_arm(t),
+        function(v) edit(state,'Set record arm',api.track.set_arm,v) end)
+      reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,automation_y)
       automation_button(ctx,api.track.automation(t),function() api.show_automation(t) end,true,
         function(v) edit(state,'Set automation mode',api.track.set_automation,v) end)
-      reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,bottom_y-theme.px(20*CONTROL_SCALE))
+      reaper.ImGui_SetCursorScreenPos(ctx,buttons_x,automation_y+automation_height)
       phase_button(ctx,api.track.phase(t),function(v) edit(state,'Toggle track phase',api.track.set_phase,v) end,true)
     end
 
-    reaper.ImGui_SetCursorScreenPos(ctx,window_x,footer_y)
-    local foot_x,foot_y=reaper.ImGui_GetCursorScreenPos(ctx)
-    reaper.ImGui_DrawList_AddRectFilled(dl,foot_x,foot_y,foot_x+window_w,foot_y+22*u,(theme.is_light and theme.colors.frame or 0x262326FF))
+    local name_band_h=index_y-footer_y
+    local name_font_size=name_band_h-2*u
+    local fit_name_font=strip_font and body_font_size>name_font_size
+    if fit_name_font then reaper.ImGui_PushFont(ctx,nil,name_font_size) end
+    local name_max_w=window_w-theme.px(8)
     local short_name=name
-    if reaper.ImGui_CalcTextSize(ctx,name)>window_w-8 then
-      while #short_name>0 and reaper.ImGui_CalcTextSize(ctx,short_name..'…')>window_w-8 do
+    if reaper.ImGui_CalcTextSize(ctx,name)>name_max_w then
+      while #short_name>0 and reaper.ImGui_CalcTextSize(ctx,short_name..'…')>name_max_w do
         local last=utf8 and utf8.offset and utf8.offset(short_name,-1) or #short_name
         short_name=short_name:sub(1,(last or #short_name)-1)
       end
     end
     if short_name~=name then short_name=short_name..'…' end
-    local name_w=reaper.ImGui_CalcTextSize(ctx,short_name)
-    reaper.ImGui_DrawList_AddText(dl,foot_x+(window_w-name_w)/2,foot_y+3*u,(theme.is_light and theme.colors.text or 0xE2E0DEFF),short_name)
-    local number=reaper.GetMediaTrackInfo_Value(t,'IP_TRACKNUMBER') or 0
-    local number_text=number>0 and tostring(math.floor(number)) or ' '
-    reaper.ImGui_DrawList_AddRectFilled(dl,foot_x,foot_y+22*u,foot_x+window_w,foot_y+41*u,footer_track_color(api.track.color(t)))
-    if strip_font then reaper.ImGui_PushFont(ctx,nil,theme.px((theme.font_sizes and theme.font_sizes.caption) or 11)) end
-    local number_w=reaper.ImGui_CalcTextSize(ctx,number_text)
-    reaper.ImGui_DrawList_AddText(dl,foot_x+(window_w-number_w)/2,foot_y+24*u,0x222427FF,number_text)
-    if strip_font then reaper.ImGui_PopFont(ctx) end
-    reaper.ImGui_Dummy(ctx,window_w,41*u)
+    local name_w,name_h=reaper.ImGui_CalcTextSize(ctx,short_name)
+    reaper.ImGui_DrawList_AddText(dl,window_x+(window_w-name_w)/2,footer_y+(name_band_h-name_h)/2,
+      0xE2E7E7FF,short_name)
+    if fit_name_font then reaper.ImGui_PopFont(ctx) end
+    reaper.ImGui_DrawList_AddRectFilled(dl,window_x,index_y,right,window_y+window_h,index_bg)
+    if number>0 then
+      local number_text=tostring(math.floor(number))
+      if strip_font then
+        local caption=theme.px((theme.font_sizes and theme.font_sizes.caption) or 11)
+        reaper.ImGui_PushFont(ctx,nil,math.min(caption,index_h-4*u))
+      end
+      local number_w,number_h=reaper.ImGui_CalcTextSize(ctx,number_text)
+      reaper.ImGui_DrawList_AddText(dl,window_x+(window_w-number_w)/2,index_y+(index_h-number_h)/2,
+        number_text_color(index_bg),number_text)
+      if strip_font then reaper.ImGui_PopFont(ctx) end
+    end
+    reaper.ImGui_SetCursorScreenPos(ctx,window_x,footer_y)
+    reaper.ImGui_Dummy(ctx,window_w,FOOTER_HEIGHT*u)
     if strip_font then reaper.ImGui_PopFont(ctx) end
     if tight then reaper.ImGui_PopStyleVar(ctx) end
   end)
@@ -739,18 +857,18 @@ function M.draw(ctx,state)
   local available_width,available_height=reaper.ImGui_GetContentRegionAvail(ctx)
   available_width,available_height=available_width or 280,available_height or 400
   local rack_only=state.channel_rack_only==true
-  local strip_width=theme.px(STRIP_WIDTH)
+  local strip_width=math.max(theme.px(MIN_STRIP_WIDTH),math.min(theme.px(STRIP_WIDTH),available_width))
   local narrow=available_width<=strip_width
-  -- Budget the actual scaled header, readout, six controls and footer.
+  -- Budget the header, the meter's button column and the bottom controls.
   -- The standalone strip also needs its FX header above the pan controls.
-  local stack_height=theme.px((23+23+26)*CONTROL_SCALE+(3+14+4*STRIP_STACK_SPACING)*STRIP_SCALE)
-  local bottom_row=theme.px(40*CONTROL_SCALE+STRIP_STACK_SPACING*STRIP_SCALE)
-  local full_height=theme.px((64+41+2)*STRIP_SCALE+(theme.font_sizes.body or 12))+stack_height+bottom_row
+  local panel_height=(HEADER_HEIGHT+FOOTER_HEIGHT+BAY_TOP_PADDING+4+2*STRIP_STACK_SPACING)*STRIP_SCALE
+  local button_height=(2*MUTE_SOLO_HEIGHT+26+AUTOMATION_HEIGHT+AUX_HEIGHT)*CONTROL_SCALE
+  local full_height=theme.px(panel_height+button_height)
   local compact=available_height<full_height+(narrow and theme.px(28) or 0)
   if M.last_compact~=nil and M.last_compact~=compact then undo.flush_gestures() end
   M.last_compact=compact
   if not rack_only then
-    draw_compact(ctx,state,available_height,not compact,narrow)
+    draw_compact(ctx,state,strip_width,available_height,not compact,narrow)
     if narrow then return end
     reaper.ImGui_SameLine(ctx,0,0)
   end

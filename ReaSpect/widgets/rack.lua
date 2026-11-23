@@ -7,6 +7,7 @@ local prop = require('ReaSpect.widgets.property')
 local native_ui = require('ReaSpect.core.native_ui')
 local fx_search = require('ReaSpect.core.fx_search')
 local slots = require('ReaSpect.core.slots')
+local mixer_art = require('ReaSpect.widgets.mixer_art')
 local M = {knob_drags={}}
 function M.respects_slots()
   if M.respect_slots==nil then
@@ -1401,18 +1402,21 @@ local function header_button(ctx,label,id,width,action,help)
   if hit then action() end
 end
 
-local function fx_header(ctx,track,state,compact,available_width)
+local function fx_header(ctx,track,state,compact,available_width,strip_row_height,strip_power_height)
   sync_theme()
   local avail=available_width or reaper.ImGui_GetContentRegionAvail(ctx) or 120
   local count=reaper.TrackFX_GetCount(track)
   local enabled=api.fx_chain_enabled(track)
-  local combined=math.max(32,avail)
-  local body=combined-theme.px(FX_TOGGLE_WIDTH)
+  local combined=strip_row_height and avail or math.max(32,avail)
+  local body=strip_row_height and avail or combined-theme.px(FX_TOGGLE_WIDTH)
+  local row_height=strip_row_height or theme.px(FX_ROW_HEIGHT)
+  local power_height=strip_power_height or row_height
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
   local dl=reaper.ImGui_GetWindowDrawList(ctx)
-  local open_hit=reaper.ImGui_InvisibleButton(ctx,'##fxchain',body,theme.px(FX_ROW_HEIGHT))
+  local open_hit=reaper.ImGui_InvisibleButton(ctx,'##fxchain',body,row_height)
   if M.tcp_fx_drag and not M.tcp_fx_drag.guid then open_hit=false end
   local body_hover=reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx)
+  local body_held=compact and reaper.ImGui_IsItemActive and reaper.ImGui_IsItemActive(ctx)
   local open_right=reaper.ImGui_IsItemClicked and reaper.ImGui_IsItemClicked(ctx,1)
   local copy_hint=can_copy_to_tcp() and '\nDrag to another track panel to copy the FX chain' or ''
   tooltip(ctx,count>0 and ('Click: open the track FX chain  •  Right-click: search and add FX'..copy_hint) or 'Click or right-click to search and add an FX')
@@ -1427,20 +1431,42 @@ local function fx_header(ctx,track,state,compact,available_width)
     end)
   end
   fx_drop(ctx,track,state,count)
-  reaper.ImGui_SameLine(ctx,0,0)
-  local bypass_hit=reaper.ImGui_InvisibleButton(ctx,'##fxchainlamp',theme.px(FX_TOGGLE_WIDTH),theme.px(FX_ROW_HEIGHT))
+  local power_x,power_y,power_width=x+body,y,theme.px(FX_TOGGLE_WIDTH)
+  if strip_row_height then
+    power_x,power_y,power_width=x,y+row_height,body
+    reaper.ImGui_SetCursorScreenPos(ctx,power_x,power_y)
+  else
+    reaper.ImGui_SameLine(ctx,0,0)
+  end
+  local bypass_hit=reaper.ImGui_InvisibleButton(ctx,'##fxchainlamp',power_width,power_height)
   local bypass_hover=reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx)
+  local bypass_held=compact and reaper.ImGui_IsItemActive and reaper.ImGui_IsItemActive(ctx)
   local bypass_changed,next_enabled=controls.toggle(ctx,enabled,true)
   tooltip(ctx,enabled and 'Bypass all track FX' or 'Enable all track FX')
   local line=enabled and C.violet or 0xF25F75FF
   local text_col=enabled and (C.heading or C.violet) or 0xF26471FF
   if count==0 and enabled then line=0x7E7880FF end
-  fx_row_surface(dl,x,y,combined,body)
-  if body_hover then reaper.ImGui_DrawList_AddRectFilled(dl,x,y,x+combined,y+theme.px(FX_ROW_HEIGHT),0xFFFFFF12,5) end
-  if bypass_hover then reaper.ImGui_DrawList_AddRectFilled(dl,x+body+1,y+1,x+combined-1,y+theme.px(FX_ROW_HEIGHT)-1,0xFFFFFF12,3) end
-  row_text(ctx,dl,x+7,y,math.max(0,body-12),theme.px(FX_ROW_HEIGHT),text_col,'FX','heading')
-  local marker_x=x+body+math.floor(theme.px(FX_TOGGLE_WIDTH)/2)
-  reaper.ImGui_DrawList_AddRectFilled(dl,marker_x-2,y+5,marker_x+2,y+18,line,2)
+  if compact then
+    if strip_row_height then
+      local inset=(body-math.min(body,row_height))/2
+      reaper.ImGui_DrawList_AddRectFilled(dl,x+inset,y,x+body-inset,y+row_height+power_height,0x2B2B2BFF,theme.px(2))
+    end
+    local fx_state=enabled and (count==0 and 'empty' or 'on') or 'off'
+    if not mixer_art.button(ctx,dl,'fx_'..fx_state,x,y,body,row_height,body_hover,body_held) then
+      row_text(ctx,dl,x+3,y,body-3,row_height,text_col,'FX','heading')
+    end
+    if not mixer_art.button(ctx,dl,'fx_power_'..fx_state,power_x,power_y,power_width,power_height,bypass_hover,bypass_held) then
+      local marker_x,marker_y=power_x+power_width/2,power_y+power_height/2
+      reaper.ImGui_DrawList_AddRectFilled(dl,marker_x-2,marker_y-5,marker_x+2,marker_y+5,line,2)
+    end
+  else
+    fx_row_surface(dl,x,y,combined,body)
+    if body_hover then reaper.ImGui_DrawList_AddRectFilled(dl,x,y,x+combined,y+row_height,0xFFFFFF12,5) end
+    if bypass_hover then reaper.ImGui_DrawList_AddRectFilled(dl,x+body+1,y+1,x+combined-1,y+row_height-1,0xFFFFFF12,3) end
+    row_text(ctx,dl,x+7,y,math.max(0,body-12),row_height,text_col,'FX','heading')
+    local marker_x=x+body+math.floor(theme.px(FX_TOGGLE_WIDTH)/2)
+    reaper.ImGui_DrawList_AddRectFilled(dl,marker_x-2,y+5,marker_x+2,y+18,line,2)
+  end
   if open_hit and count>0 then show_fx_chain_at(track,0) end
   if reaper.ImGui_BeginPopup and reaper.ImGui_BeginPopup(ctx,'##fx_header_menu') then
     local changed,value=reaper.ImGui_Checkbox(ctx,'Respect REAPER slot positions',M.respects_slots())
