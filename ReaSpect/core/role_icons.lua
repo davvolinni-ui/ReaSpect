@@ -4,13 +4,13 @@ local cached_root,catalog
 local candidates={
   drums={'drums','drumbox','beats'},kick={'kick'},snare={'snare_top','snare_bottom'},toms={'tom'},
   hats={'hihat'},cymbals={'cymbal_large','cymbal_small','ride_bell'},overheads={'overheads'},room={'room_medium','room_small'},
-  percussion={'congas','bongos','tamborine','maracas'},bass={'bass','bass_full'},synth_bass={'synthbass','bass'},sub={'synthbass','beats'},
+  percussion={'congas','bongos','tamborine','maracas'},bass={'bass','bass_full'},synth_bass={'synthbass','bass'},sub={'reaspect_sub','synthbass','beats'},
   electric={'guitar','guitar_full'},acoustic={'ac_guitar','ac_guitar_full'},lead_guitar={'guitar2','guitar'},
-  keys={'synth','piano'},piano={'piano'},ep={'piano','synth'},organ={'organ'},synth={'synth','synth2'},pads={'pads','synth2'},
+  keys={'synth','piano'},piano={'piano'},ep={'reaspect_ep','piano','synth'},organ={'organ'},synth={'reaspect_synth','synth','synth2'},pads={'pads','synth2'},
   strings={'violin','cello'},brass={'trumpet','trombone'},woodwinds={'sax','harmonica'},
   lead_vocal={'mic_condenser_1','mic','mic_dynamic_1'},backing={'mic_dynamic_1','mic'},doubles={'mic_dynamic_2','mic'},
   harmonies={'mic_condenser_2','mic'},adlibs={'mic_dynamic_2','mic'},choir={'mic','speech'},
-  returns={'reverb','fx'},fx={'fx'},buses={'mixer','group','folder'},reference={'phones','tape'},
+  returns={'reverb','fx'},fx={'reaspect_sfx','fx'},buses={'mixer','group','folder'},folder={'folder'},reference={'phones','tape'},
 }
 function M.root()
   return reaper.GetResourcePath and reaper.GetResourcePath():gsub('\\','/')..'/Data/track_icons' or nil

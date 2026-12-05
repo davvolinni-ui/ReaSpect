@@ -1,17 +1,13 @@
 local auto=require('ReaSpect.core.auto_colors')
 local undo=require('ReaSpect.core.undo')
 local controls=require('ReaSpect.widgets.controls')
+local color_widget=require('ReaSpect.widgets.color')
 local M={}
 local draft,draft_project,error_text
 local window_open,editor_section=false,'roles'
 local window_project,project_changed
 local results_open=false
-local folder_labels={smart='Group related roles',shades='Shades of folder',uniform='Match folder',independent='Automatic',parent='Follow parent folder rule',inherit='Saved inheritance',gradient='Saved gradient'}
-local folder_choices={{'Group related roles','smart'},{'Match folder','uniform'},{'Shades of folder','shades'},{'Use own colors','independent'}}
-local function folder_choice(rule,config)
-  if rule=='gradient' and config.child_priority=='smart' then return 'smart' end
-  return rule
-end
+local results_cache
 function M.preview_sample(rows,limit)
   local selected,used,groups={},{},{}
   local function add(i)
@@ -35,6 +31,15 @@ end
 local function set(ctx,label,key,value,selected)
   item(ctx,label,selected,function() auto.set_config(key,value) end)
 end
+local child_rules={{'Gradient','group_gradient'},{'Match folder color','uniform'},
+  {'Names, then gradient','named_gradient'},{'Use own colors','independent'}}
+local function rule_label(rule,priority)
+  if rule=='default_gradient' then return 'Gradient' end
+  if rule=='gradient' then return priority=='smart' and 'Group related roles' or 'Gradient' end
+  if rule=='inherit' then return 'Match folder color' end
+  for _,choice in ipairs(child_rules) do if choice[2]==rule then return choice[1] end end
+  return 'Automatic'
+end
 local function folder_options(ctx,rule,apply)
   for _,choice in ipairs({{'Automatic','independent'},{'Match folder','uniform'},{'Shades of folder','shades'}}) do
     item(ctx,choice[1],rule==choice[2],function() apply(choice[2]) end)
@@ -48,18 +53,20 @@ local function folder_scope(ctx,folders)
   local changed,value=reaper.ImGui_Checkbox(ctx,'Include subfolders',not mixed and include)
   if changed then edit('Set folder color scope',function() auto.set_children_scope(folders,value) end) end
 end
-local function swatches(ctx,colors)
-  for i=1,math.min(#colors,16) do
-    if i>1 then reaper.ImGui_SameLine(ctx) end
-    reaper.ImGui_ColorButton(ctx,'##auto_preview'..i,(colors[i]<<8)|255,reaper.ImGui_ColorEditFlags_NoTooltip(),12,12)
+local function swatches(ctx,colors,show_all,id)
+  local prefix='##auto_preview'..(id or '')
+  for i=1,(show_all and #colors or math.min(#colors,16)) do
+    if i>1 and (i-1)%16~=0 then reaper.ImGui_SameLine(ctx) end
+    reaper.ImGui_ColorButton(ctx,prefix..i,(colors[i]<<8)|255,reaper.ImGui_ColorEditFlags_NoTooltip(),12,12)
   end
 end
-local function palette_combo(ctx,id,current,extra,on_pick,preview)
+local function palette_combo(ctx,id,current,on_pick,options)
+  local presets=options.presets or auto.presets
   local names={}
-  for _,p in ipairs(auto.presets) do names[#names+1]=p.name end
-  names[#names+1]=extra
+  for _,p in ipairs(presets) do names[#names+1]=p.name end
+  names[#names+1]=options.extra
   local flags=reaper.ImGui_ComboFlags_HeightLarge and reaper.ImGui_ComboFlags_HeightLarge() or 0
-  if reaper.ImGui_BeginCombo(ctx,id,preview or current,flags) then
+  if reaper.ImGui_BeginCombo(ctx,id,options.preview or current,flags) then
     -- A bounded list owns its wheel and cannot forward scrolling to a menu
     -- or inspector beneath it, including when the list reaches either end.
     local height=reaper.ImGui_GetTextLineHeightWithSpacing(ctx)*10
@@ -67,8 +74,12 @@ local function palette_combo(ctx,id,current,extra,on_pick,preview)
       for i,name in ipairs(names) do
         if reaper.ImGui_Selectable(ctx,name,name==current) then on_pick(name,false) end
         if name==current then reaper.ImGui_SetItemDefaultFocus(ctx) end
-        if auto.presets[i] and reaper.ImGui_IsItemHovered(ctx) then
-          reaper.ImGui_BeginTooltip(ctx);swatches(ctx,auto.presets[i].colors);reaper.ImGui_EndTooltip(ctx)
+        local preset=presets[i]
+        if preset and reaper.ImGui_IsItemHovered(ctx) then
+          local colors=options.swatches and options.swatches(preset) or preset.colors
+          if colors then
+            reaper.ImGui_BeginTooltip(ctx);swatches(ctx,colors);reaper.ImGui_EndTooltip(ctx)
+          end
         end
       end
       controls.popup_scroll_end(ctx)
@@ -101,14 +112,14 @@ local function action(ctx,label,enabled,fn)
 end
 local function custom_editor(ctx,config)
   local proj=reaper.EnumProjects(-1,'')
-  if draft_project~=proj or not draft then draft_project=proj;seed(auto.palette(config),config.palette=='Custom' and 'Saved custom palette' or config.palette) end
-  palette_combo(ctx,'Start from preset',draft.source,'Saved custom palette',function(name)
+  if draft_project~=proj or not draft then draft_project=proj;seed(auto.base_palette(config),config.palette=='Custom' and 'Saved custom palette' or config.palette) end
+  palette_combo(ctx,'Start from preset',draft.source,function(name)
     if name=='Saved custom palette' then
       seed(auto.parse_custom(config.custom) or auto.presets[1].colors,name)
     else
       for _,p in ipairs(auto.presets) do if p.name==name then seed(p.colors,name);break end end
     end
-  end,'Choose a palette to copy')
+  end,{extra='Saved custom palette',preview='Choose a palette to copy'})
   reaper.ImGui_Text(ctx,'Click a color to edit. Changes apply only when saved.')
   for i,rgb in ipairs(draft.colors) do
     if i>1 and (i-1)%8~=0 then reaper.ImGui_SameLine(ctx) end
@@ -161,22 +172,41 @@ local function custom_editor(ctx,config)
     edit('Set custom track palette',function() auto.set_custom(hex) end)
   end
   reaper.ImGui_SameLine(ctx)
-  if reaper.ImGui_Button(ctx,'Discard edits') then seed(auto.palette(config)) end
+  if reaper.ImGui_Button(ctx,'Discard edits') then seed(auto.base_palette(config)) end
   controls.capture_popup_wheel(ctx)
 end
 M.draw_editor=custom_editor
-local approval_project,replace_existing
+local approval_project,replace_existing,replace_manual,use_project_style
+local approval_rows
 local function apply_preview(ctx)
   local proj=reaper.EnumProjects(-1,'')
+  local config=auto.config()
   if approval_project~=proj then
     approval_project=proj
     replace_existing=require('ReaSpect.core.persistence').get('auto_colors_replace_existing','1')=='1'
+    replace_manual=false
+    use_project_style=true
+    approval_rows=nil
   end
+  local style
+  if config.style~='project' then
+    local changed,value=reaper.ImGui_Checkbox(ctx,'Switch to Project palette rules',use_project_style)
+    if changed then use_project_style=value end
+    if use_project_style then style='project' end
+  end
+  reaper.ImGui_TextDisabled(ctx,(style or config.style)=='project' and 'Previewing Project palette rules' or 'Previewing the project’s current color rules')
   local changed,value=reaper.ImGui_Checkbox(ctx,'Recolor imported track colors',replace_existing)
   if changed then replace_existing=value end
-  reaper.ImGui_TextWrapped(ctx,replace_existing and 'Recolor imported tracks. Manual overrides stay protected; managed tracks continue following automation.'
-    or 'Preserve imported colors. Already-managed tracks keep following automation; new tracks join automatically.')
-  local rows=auto.preview(auto.smart_config(),replace_existing)
+  changed,value=reaper.ImGui_Checkbox(ctx,'Replace manual track colors',replace_manual)
+  if changed then replace_manual=value end
+  if replace_manual then reaper.ImGui_TextWrapped(ctx,'Tracks with manual colors will follow Auto Color. Use REAPER Undo to restore their colors.') end
+  reaper.ImGui_TextWrapped(ctx,'Applies the current project rules and clears local track and folder color rules.')
+  local revision=reaper.GetProjectStateChangeCount and reaper.GetProjectStateChangeCount(proj)
+  local key=table.concat({tostring(proj),tostring(revision),tostring(style),tostring(replace_existing),tostring(replace_manual)},'|')
+  if not approval_rows or approval_rows.key~=key then
+    approval_rows={key=key,rows=auto.preview(auto.smart_config(style),replace_existing,replace_manual,true)}
+  end
+  local rows=approval_rows.rows
   local color=require('ReaSpect.widgets.color')
   local colors,icons=0,0
   for _,row in ipairs(rows) do if row.changed then colors=colors+1 end;if row.icon_changed then icons=icons+1 end end
@@ -191,94 +221,301 @@ local function apply_preview(ctx)
     end
     controls.popup_scroll_end(ctx);reaper.ImGui_EndChild(ctx)
   end
-  item(ctx,'Apply to this project',false,function() auto.apply_project(replace_existing) end)
+  if reaper.ImGui_Button(ctx,'Apply to this project') then
+    edit('Apply automatic track colors',function() auto.apply_project(replace_existing,replace_manual,style,true) end)
+    M.close_editor()
+  end
   controls.capture_popup_wheel(ctx)
 end
-local function appearance(ctx,config,targets)
-  if reaper.ImGui_BeginMenu(ctx,'Palettes') then
-    if reaper.ImGui_BeginMenu(ctx,'Role palette') then
-      for _,preset in ipairs(auto.role_palettes.presets) do
-        local current=auto.role_palettes.find(config.role_palette)
-        set(ctx,preset.name,'role_palette',preset.id,current and current.id==preset.id)
+local function legacy_role_swatches(preset)
+  local colors={}
+  for _,group in ipairs({'Drums','Bass','Guitars','Keys','Orchestral','Vocals','Utility'}) do colors[#colors+1]=preset.colors[group] end
+  return colors
+end
+local function role_palette(ctx,config)
+  local current=auto.role_palettes.find(config.role_palette)
+  palette_combo(ctx,'Role palette',current and current.name or 'Saved palette',function(name,wheel)
+    for _,preset in ipairs(auto.role_palettes.presets) do
+      if preset.name==name then
+        edit('Choose role palette',function() auto.set_config('role_palette',preset.id) end,wheel)
+        return
       end
-      reaper.ImGui_Separator(ctx)
-      item(ctx,'Reset role colors',false,auto.reset_role_colors)
-      reaper.ImGui_EndMenu(ctx)
     end
-    palette_combo(ctx,'Track palette',config.palette,'Custom',function(name,wheel)
-      edit('Choose track palette',function()
-        auto.set_config('palette',name);auto.set_config('unmatched','separate')
-      end,wheel)
-    end)
-    swatches(ctx,auto.palette(config))
-    if reaper.ImGui_MenuItem(ctx,'Edit custom palette...') then M.open_editor('palette') end
-    controls.capture_popup_wheel(ctx);reaper.ImGui_EndMenu(ctx)
+  end,{presets=auto.role_palettes.presets,swatches=legacy_role_swatches})
+  return current
+end
+local match_track_palette='Match track palette'
+local project_role_presets={{name=match_track_palette}}
+for _,preset in ipairs(auto.presets) do project_role_presets[#project_role_presets+1]=preset end
+local function project_role_palette(ctx,config)
+  local current=config.project_role_palette or ''
+  palette_combo(ctx,'Role palette',current~='' and current or match_track_palette,function(name,wheel)
+    edit('Choose role palette',function() auto.set_config('project_role_palette',name==match_track_palette and '' or name) end,wheel)
+    config=auto.config()
+  end,{presets=project_role_presets,swatches=function(preset) return preset.project_role_swatches end})
+  swatches(ctx,auto.project_role_swatches(config),false,'roles')
+end
+local function palettes(ctx,config)
+  if config.style=='project' then project_role_palette(ctx,config) end
+  palette_combo(ctx,'Swatch palette',config.palette,function(name,wheel)
+    edit('Choose track palette',function()
+      auto.set_config('palette',name);auto.set_config('unmatched','separate')
+    end,wheel)
+  end,{extra='Custom'})
+  swatches(ctx,auto.base_palette(config),config.style=='project')
+  if reaper.ImGui_Button(ctx,'Edit custom palette...') then M.open_editor('palette') end
+  if config.style=='project' and reaper.ImGui_TreeNode(ctx,'Families, keywords and icons##project_palette_roles') then
+    require('ReaSpect.widgets.track_roles').draw(ctx)
+    reaper.ImGui_TreePop(ctx)
   end
+end
+local function type_menu(ctx,targets,is_folder)
+  if not reaper.ImGui_BeginMenu(ctx,'Track type') then return end
+  local current=auto.track_get(targets[1],'color_type')
+  for _,target in ipairs(targets) do if auto.track_get(target,'color_type')~=current then current=nil;break end end
+  local choices={{'Detect from name',''},{is_folder and 'Ordinary folder' or 'Ordinary track','normal'},{'Bus','bus'},{'FX channel','fx'}}
+  for _,choice in ipairs(choices) do
+    item(ctx,choice[1],current==choice[2],function() auto.set_color_type(targets,choice[2]) end)
+  end
+  reaper.ImGui_EndMenu(ctx)
+end
+
+local function draw_folder_options(ctx,config,folders)
+  local folder=folders[1]
+  local rule=auto.track_get(folder,'children')
+  for _,target in ipairs(folders) do if auto.track_get(target,'children')~=rule then rule=nil;break end end
+  if #folders==1 then
+    reaper.ImGui_TextDisabled(ctx,(auto.is_bus(folder) and 'Bus folder' or 'Folder')..' · '..rule_label(auto.folder_rule(folder,config)))
+  elseif rule==nil then reaper.ImGui_TextDisabled(ctx,'Mixed folder rules') end
+  local function apply(value) auto.set_children_for_folders(folders,value,false) end
+  item(ctx,'Use project setting',rule=='',function() apply('') end)
+  for _,choice in ipairs(child_rules) do
+    item(ctx,choice[1],rule==choice[2],function() apply(choice[2]) end)
+  end
+  if rule~='group_gradient' and auto.track_get(folder,'children_color')~='' then
+    item(ctx,'Restore saved gradient',false,function() apply('group_gradient') end)
+  end
+  if reaper.ImGui_BeginMenu(ctx,'Folder header color') then
+    color_widget.picker(ctx,reaper.GetTrackColor(folder),function(c)
+      edit('Set folder header color',function() auto.set_manual_colors(folders,c) end)
+    end,auto.palette(config))
+    item(ctx,'Follow automatic header color',false,function() auto.set_modes(folders,'') end)
+    reaper.ImGui_EndMenu(ctx)
+  end
+  if reaper.ImGui_BeginMenu(ctx,'Gradient color') then
+    local base=auto.gradient_base(folder,config)
+    local native=color_widget.rgb_to_native((base>>16)&255,(base>>8)&255,base&255)
+    color_widget.picker(ctx,native,function(c)
+      edit('Set folder gradient color',function() auto.set_gradient_color(folders,color_widget.native_to_rgba(c)>>8) end)
+    end,auto.palette(config))
+    item(ctx,'Use automatic gradient color',false,function() auto.set_gradient_color(folders,nil) end)
+    reaper.ImGui_EndMenu(ctx)
+  end
+  item(ctx,'Apply gradient to children',false,function() auto.set_children_for_folders(folders,'group_gradient',true) end)
+  if reaper.ImGui_IsItemHovered(ctx) and reaper.ImGui_SetTooltip then
+    reaper.ImGui_SetTooltip(ctx,'Includes children with custom colors. Use REAPER Undo to restore them.')
+  end
+  folder_scope(ctx,folders)
+  type_menu(ctx,folders,true)
+end
+
+local function folder_menu(ctx,config,targets)
   local folders={}
   for _,target in ipairs(targets or {}) do
     if reaper.GetMediaTrackInfo_Value(target,'I_FOLDERDEPTH')>0 then folders[#folders+1]=target end
   end
-  if #folders>0 and reaper.ImGui_BeginMenu(ctx,'Folder colors') then
-    local rule=auto.track_get(folders[1],'children')
-    for _,folder in ipairs(folders) do if auto.track_get(folder,'children')~=rule then rule=nil;break end end
-    if rule==nil then reaper.ImGui_TextDisabled(ctx,'Mixed') end
-    local function apply(value) for _,folder in ipairs(folders) do auto.set_children(folder,value) end end
-    item(ctx,'Default',rule=='',function() apply('') end)
-    folder_options(ctx,rule,apply)
-    folder_scope(ctx,folders)
+  if #folders>0 and reaper.ImGui_BeginMenu(ctx,'Folder children') then
+    draw_folder_options(ctx,config,folders)
     reaper.ImGui_EndMenu(ctx)
   end
 end
-local function setup(ctx,targets)
+
+local wheel_rules={''}
+for _,choice in ipairs(child_rules) do wheel_rules[#wheel_rules+1]=choice[2] end
+function M.folder_control(ctx,track,w,h)
   local config=auto.config()
-  local changed,enabled=reaper.ImGui_Checkbox(ctx,'Auto Color',config.enabled)
-  if changed then
-    edit('Auto Color',function()
-      if enabled then auto.enable_smart() else auto.set_config('enabled','0') end
-    end)
-  end
-  if not auto.project_allowed() then
-    if reaper.ImGui_MenuItem(ctx,'Apply to this project...') then M.open_editor('apply') end
-  end
-  appearance(ctx,config,targets)
-end
-M.draw_setup=setup
-M.draw_apply_preview=apply_preview
-function M.open_editor(section) window_open=true;editor_section=section or 'roles' end
-function M.close_editor() window_open=false end
-function M.folder_control(ctx,track)
-  local config=auto.config()
-  local raw=auto.track_get(track,'children')
-  local rule=folder_choice(raw,config)
-  local default=auto.folder_default(track)
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
-  local clicked=reaper.ImGui_InvisibleButton(ctx,'##folder_colors_'..tostring(track),20,22)
-  local hovered=reaper.ImGui_IsItemHovered(ctx)
-  local include=auto.track_get(track,'children_scope')=='all'
-  if clicked then
-    include=not include
-    edit('Toggle include subfolders',function() auto.set_children_scope({track},include) end)
+  local popup='##folder_colors_'..tostring(track)
+  if reaper.ImGui_InvisibleButton(ctx,'##folder_icon_'..tostring(track),w,h) then
+    if (reaper.ImGui_GetKeyMods(ctx)&reaper.ImGui_Mod_Shift())~=0 then
+      local include=auto.track_get(track,'children_scope')~='all'
+      edit('Change folder color scope',function() auto.set_children_scope({track},include) end)
+    else
+      local kind=auto.is_bus(track) and 'normal' or 'bus'
+      edit('Change folder type',function() auto.set_color_type({track},kind) end)
+    end
   end
-  local choices={'','independent','uniform','shades'}
+  local hovered=reaper.ImGui_IsItemHovered(ctx)
+  local rule=auto.track_get(track,'children')
+  local include=auto.track_get(track,'children_scope')=='all'
   local wheel=controls.wheel_delta(ctx)
-  local value=rule
-  if controls.right_click(ctx) then value=''
+  local next_rule=rule
+  if controls.right_click(ctx) then reaper.ImGui_OpenPopup(ctx,popup)
   elseif wheel~=0 then
     local index=1
-    for i,choice in ipairs(choices) do if choice==rule then index=i;break end end
-    value=choices[(index-1+(wheel>0 and 1 or -1))%#choices+1]
+    for i,value in ipairs(wheel_rules) do if value==rule then index=i;break end end
+    next_rule=wheel_rules[(index-1+(wheel>0 and 1 or -1))%#wheel_rules+1]
   end
-  local changed=value~=rule
-  if changed then undo.edit('Change folder child colors',function() auto.set_children(track,value) end);rule=value end
+  if next_rule~=rule then
+    edit('Change folder child colors',function() auto.set_children_for_folders({track},next_rule,false) end,wheel~=0)
+  end
   if hovered then
-    reaper.ImGui_SetTooltip(ctx,'Include subfolders: '..(include and 'On' or 'Off')..' · Click to toggle\n'..(rule=='' and ('Use default — '..(folder_labels[default] or default)) or (folder_labels[rule] or rule))
-      )
+    local label=rule_label(auto.folder_rule(track,config))
+    local title=auto.is_bus(track) and 'Bus folder' or 'Folder'
+    local source=next_rule=='' and ' · Project default' or ''
+    local saved=auto.track_get(track,'children_color')~='' and '\nCustom gradient base saved' or ''
+    reaper.ImGui_SetTooltip(ctx,title..' · '..label..source..'\n'..(include and 'Includes subfolders' or 'Direct children')..saved
+      ..'\nClick to toggle Folder/Bus · Shift-click to include subfolders\nWheel to change rule · Right-click for options')
   end
   local dl=reaper.ImGui_GetWindowDrawList(ctx)
   local tint=hovered and 0xE5D4A6FF or include and 0xE5C46AFF or 0xB8AC8CFF
-  reaper.ImGui_DrawList_AddRectFilled(dl,x+2,y+5,x+9,y+9,tint,1)
-  reaper.ImGui_DrawList_AddRectFilled(dl,x+2,y+8,x+18,y+18,tint,2)
+  if auto.is_bus(track) then
+    for _,position in ipairs({0.24,0.48,0.72}) do
+      reaper.ImGui_DrawList_AddRectFilled(dl,x+w*position,y+h*0.26,x+w*(position+0.08),y+h*0.82,tint,1)
+      local cap=position==0.48 and 0.55 or 0.39
+      reaper.ImGui_DrawList_AddRectFilled(dl,x+w*(position-0.06),y+h*cap,x+w*(position+0.14),y+h*(cap+0.13),tint,1)
+    end
+  else
+    reaper.ImGui_DrawList_AddRectFilled(dl,x+w*0.13,y+h*0.24,x+w*0.45,y+h*0.43,tint,1)
+    reaper.ImGui_DrawList_AddRectFilled(dl,x+w*0.13,y+h*0.36,x+w*0.87,y+h*0.82,tint,2)
+  end
+  if reaper.ImGui_BeginPopup(ctx,popup) then
+    draw_folder_options(ctx,config,{track})
+    controls.capture_popup_wheel(ctx)
+    reaper.ImGui_EndPopup(ctx)
+  end
 end
+local modes={'project','off'}
+local saved_modes={'project','off','folders','names','palette'}
+local mode_labels={off='Off',project='Project palette',folders='Folder groups',names='Track names',palette='Track palette',legacy='Saved mixed rules'}
+local mode_help={project='Choose role colors and track swatches. Set how folders and unnamed tracks use them.',
+  folders='Each folder gets a base color. Child colors follow the project or folder rule.',
+  names='Recognized names get a role color. Unmatched tracks keep their original color.',
+  palette='Each eligible track gets a stable swatch from the palette.',
+  legacy='This project uses role colors for matches and palette swatches for unmatched tracks.'}
+
+local function checkbox(ctx,label,key,value)
+  local changed,enabled=reaper.ImGui_Checkbox(ctx,label,value)
+  if changed then edit(label,function() auto.set_config(key,enabled and '1' or '0') end) end
+end
+
+local function color_setting(ctx,label,key,value,fallback,palette)
+  local rgb=tonumber(value or '',16) or fallback
+  local popup='##project_color_'..key
+  if reaper.ImGui_ColorButton(ctx,label..'##'..key,(rgb<<8)|255,0,20,16) then reaper.ImGui_OpenPopup(ctx,popup) end
+  if reaper.ImGui_BeginPopup(ctx,popup) then
+    local native=color_widget.rgb_to_native((rgb>>16)&255,(rgb>>8)&255,rgb&255)
+    color_widget.picker(ctx,native,function(c)
+      edit('Set '..label,function() auto.set_config(key,('%06X'):format(color_widget.native_to_rgba(c)>>8)) end)
+    end,palette)
+    reaper.ImGui_EndPopup(ctx)
+  end
+end
+
+local folder_headers={{'Names or palette swatch','palette'},{'Random palette swatch','random'},
+  {'Keep original color','original'},{'Fixed color','fixed'}}
+local function project_style_options(ctx,config)
+  checkbox(ctx,'Name colors','name_colors',config.name_colors)
+  checkbox(ctx,'Random colors for unmatched tracks','random_colors',config.random_colors)
+  local palette=auto.palette(config)
+  checkbox(ctx,'Bus color','charcoal_buses',config.charcoal_buses)
+  reaper.ImGui_SameLine(ctx)
+  color_setting(ctx,'Bus color','bus_color',config.bus_color,0x373737,palette)
+  checkbox(ctx,'FX channel color','fx_colors',config.fx_colors)
+  reaper.ImGui_SameLine(ctx)
+  color_setting(ctx,'FX channel color','fx_color',config.fx_color,0x626262,palette)
+  local mode=config.folder_header or 'palette'
+  local current=folder_headers[1][1]
+  for _,choice in ipairs(folder_headers) do if mode==choice[2] then current=choice[1] end end
+  if reaper.ImGui_BeginCombo(ctx,'Folder header color',current) then
+    for _,choice in ipairs(folder_headers) do
+      if reaper.ImGui_Selectable(ctx,choice[1],mode==choice[2]) and mode~=choice[2] then
+        edit('Set folder header color rule',function() auto.set_config('folder_header',choice[2]) end)
+        mode=choice[2]
+      end
+    end
+    reaper.ImGui_EndCombo(ctx)
+  end
+  if mode=='fixed' then
+    reaper.ImGui_Text(ctx,'Fixed folder color')
+    reaper.ImGui_SameLine(ctx)
+    color_setting(ctx,'Fixed folder color','folder_color',config.folder_color,0x373737,palette)
+  end
+end
+
+local function child_rule_combo(ctx,label,key,config,default)
+  local value=config[key] or ''
+  if not reaper.ImGui_BeginCombo(ctx,label,value=='' and default or rule_label(value)) then return end
+  if reaper.ImGui_Selectable(ctx,default,value=='') and value~='' then
+    edit('Change '..label,function() auto.set_config(key,'') end)
+  end
+  for _,choice in ipairs(child_rules) do
+    if reaper.ImGui_Selectable(ctx,choice[1],value==choice[2]) and value~=choice[2] then
+      edit('Change '..label,function() auto.set_config(key,choice[2]) end)
+    end
+  end
+  reaper.ImGui_EndCombo(ctx)
+end
+
+local function draw_auto_setup(ctx,config)
+  local current=config.enabled and config.style or 'off'
+  if reaper.ImGui_BeginCombo(ctx,'Auto Color',mode_labels[current] or mode_labels.legacy) then
+    for _,mode in ipairs(config.style=='project' and modes or saved_modes) do
+      if reaper.ImGui_Selectable(ctx,mode_labels[mode],mode==current) and mode~=current then
+        edit('Choose automatic track colors',function()
+          if mode=='off' then auto.set_config('enabled','0') else auto.enable_style(mode) end
+        end)
+        config=auto.config()
+        current=mode
+      end
+    end
+    reaper.ImGui_EndCombo(ctx)
+  end
+  if mode_help[current] then reaper.ImGui_TextWrapped(ctx,mode_help[current]) end
+  if config.enabled then
+    if not auto.project_allowed() then reaper.ImGui_TextDisabled(ctx,'Awaiting approval for this project') end
+    if reaper.ImGui_Button(ctx,'Preview and apply...') then M.open_editor('apply') end
+  end
+  if config.style=='project' then
+    project_style_options(ctx,config)
+  elseif current~='off' and current~='legacy' then
+    checkbox(ctx,'Charcoal buses','charcoal_buses',config.charcoal_buses)
+  end
+  child_rule_combo(ctx,'Folder children','folder_rule',config,'Use Auto Color default')
+  child_rule_combo(ctx,'Bus folder children','bus_folder_rule',config,'Use ordinary folder rule')
+  checkbox(ctx,'Automatic role icons','role_icons',config.role_icons)
+  checkbox(ctx,'Auto-name unnamed tracks when assigning a role','name_assigned_roles',config.name_assigned_roles)
+  return config,current
+end
+
+function M.draw_appearance(ctx)
+  reaper.ImGui_Text(ctx,'Track colors')
+  reaper.ImGui_TextDisabled(ctx,'Settings for this project and defaults for new projects')
+  local config,current=draw_auto_setup(ctx,auto.config())
+  if current=='names' or current=='legacy' then role_palette(ctx,config) end
+  palettes(ctx,config)
+  if config.style~='project' then
+    if reaper.ImGui_Button(ctx,'Edit roles...') then M.open_editor('roles') end
+    reaper.ImGui_SameLine(ctx)
+  end
+  if reaper.ImGui_Button(ctx,'Color results...') then results_open=true end
+  if current=='legacy' and reaper.ImGui_BeginMenu(ctx,'Saved rule settings') then
+    folder_options(ctx,config.children,function(value) auto.set_config('children',value) end)
+    set(ctx,'Role colors','roles',config.roles and '0' or '1',config.roles)
+    item(ctx,'Reset saved color rules',false,auto.use_name_defaults)
+    reaper.ImGui_EndMenu(ctx)
+  end
+  if reaper.ImGui_BeginMenu(ctx,'Restore original colors...') then
+    item(ctx,'Restore originals',false,auto.restore)
+    reaper.ImGui_EndMenu(ctx)
+  end
+end
+M.draw_apply_preview=apply_preview
+function M.open_editor(section)
+  window_open=true;editor_section=section or 'roles'
+  if section=='apply' then replace_manual=false;use_project_style=true;approval_rows=nil end
+end
+function M.close_editor() window_open=false end
 function M.source_control(ctx,track)
   local source=auto.color_source(track)
   if reaper.ImGui_Selectable(ctx,'Color: '..source.label..'##track_color_source',false) then
@@ -312,35 +549,58 @@ function M.source_control(ctx,track)
     reaper.ImGui_EndPopup(ctx)
   end
 end
+local function color_result_rows()
+  local proj=reaper.EnumProjects(-1,'')
+  local revision=reaper.GetProjectStateChangeCount and reaper.GetProjectStateChangeCount(proj)
+  local guid=reaper.GetProjectGUID and reaper.GetProjectGUID(proj)
+  local now=reaper.time_precise and reaper.time_precise() or os.clock()
+  local cached=results_cache
+  if cached and cached.project==proj and cached.guid==guid
+      and (cached.revision==revision or now<cached.refresh_after) then return cached end
+  local config=auto.config()
+  local allowed=auto.project_allowed()
+  local roles=auto.roles(config)
+  local resolved,rows={},{}
+  for i=0,reaper.CountTracks(proj)-1 do
+    local track=reaper.GetTrack(proj,i)
+    local _,name=reaper.GetTrackName(track)
+    local native=reaper.GetTrackColor(track)
+    resolved[track]=native
+    rows[#rows+1]={name=name~='' and name or ('Track '..(i+1)),color=color_widget.native_to_rgba(native),
+      role=auto.role_label(track,config,roles):gsub('^Role: ',''),source=auto.color_source(track,config,roles,allowed,resolved).label}
+  end
+  results_cache={project=proj,guid=guid,revision=revision,refresh_after=now+0.5,rows=rows,
+    enabled=config.enabled,allowed=allowed,style=config.style}
+  return results_cache
+end
 function M.draw_window(ctx)
   if results_open then
     reaper.ImGui_SetNextWindowSize(ctx,650,440,reaper.ImGui_Cond_FirstUseEver())
     local visible,open=reaper.ImGui_Begin(ctx,'Auto Color · Results',true)
     results_open=open
     if visible then
-      reaper.ImGui_TextDisabled(ctx,'Current colors · all tracks in the active project')
-      if not auto.config().enabled then reaper.ImGui_Text(ctx,'Auto Color is off')
-      elseif not auto.project_allowed() then
+      local results=color_result_rows()
+      reaper.ImGui_TextDisabled(ctx,'Current colors · '..(mode_labels[results.style] or 'Saved rules'))
+      if not results.enabled then reaper.ImGui_Text(ctx,'Auto Color is off')
+      elseif not results.allowed then
         reaper.ImGui_Text(ctx,'Auto Color is awaiting project approval')
-        if reaper.ImGui_Button(ctx,'Apply to this project...') then window_open=true;editor_section='apply' end
+        if reaper.ImGui_Button(ctx,'Apply to this project...') then M.open_editor('apply') end
       end
       if reaper.ImGui_BeginTable(ctx,'##color_results',3) then
         for _,label in ipairs({'Track','Role','Color source'}) do reaper.ImGui_TableSetupColumn(ctx,label) end
         reaper.ImGui_TableHeadersRow(ctx)
-        for i=0,reaper.CountTracks(0)-1 do
-          local track=reaper.GetTrack(0,i)
-          local _,name=reaper.GetTrackName(track)
+        for i,row in ipairs(results.rows) do
           reaper.ImGui_TableNextRow(ctx);reaper.ImGui_TableSetColumnIndex(ctx,0)
-          reaper.ImGui_ColorButton(ctx,'##result_'..i,require('ReaSpect.widgets.color').native_to_rgba(reaper.GetTrackColor(track)),reaper.ImGui_ColorEditFlags_NoTooltip(),12,12)
-          reaper.ImGui_SameLine(ctx);reaper.ImGui_Text(ctx,name~='' and name or ('Track '..(i+1)))
-          local role_label=auto.role_label(track):gsub('^Role: ','')
-          reaper.ImGui_TableSetColumnIndex(ctx,1);reaper.ImGui_Text(ctx,role_label)
-          reaper.ImGui_TableSetColumnIndex(ctx,2);reaper.ImGui_Text(ctx,auto.color_source(track).label)
+          reaper.ImGui_ColorButton(ctx,'##result_'..i,row.color,reaper.ImGui_ColorEditFlags_NoTooltip(),12,12)
+          reaper.ImGui_SameLine(ctx);reaper.ImGui_Text(ctx,row.name)
+          reaper.ImGui_TableSetColumnIndex(ctx,1);reaper.ImGui_Text(ctx,row.role)
+          reaper.ImGui_TableSetColumnIndex(ctx,2);reaper.ImGui_Text(ctx,row.source)
         end
         reaper.ImGui_EndTable(ctx)
       end
     end
     reaper.ImGui_End(ctx)
+    if not results_open then results_cache=nil end
   end
   if not window_open then return end
   local active,filename=reaper.EnumProjects(-1,'')
@@ -366,34 +626,17 @@ function M.draw_window(ctx)
     reaper.ImGui_TextDisabled(ctx,'Preferences are also remembered for future projects.')
     if reaper.ImGui_Selectable(ctx,'Roles##auto_page_roles',editor_section=='roles',0,100,0) then editor_section='roles' end
     reaper.ImGui_SameLine(ctx)
-    if reaper.ImGui_Selectable(ctx,'Custom unmatched palette##auto_page_palette',editor_section=='palette',0,240,0) then editor_section='palette' end
+    if reaper.ImGui_Selectable(ctx,'Custom palette##auto_page_palette',editor_section=='palette',0,160,0) then editor_section='palette' end
     reaper.ImGui_Separator(ctx)
     if editor_section=='apply' then apply_preview(ctx)
     elseif editor_section=='palette' then custom_editor(ctx,auto.config())
     else
-      local targets={}
-      if reaper.CountSelectedTracks and reaper.GetSelectedTrack then
-        for i=0,reaper.CountSelectedTracks(0)-1 do targets[#targets+1]=reaper.GetSelectedTrack(0,i) end
-      end
       local config=auto.smart_config()
-      local current=auto.role_palettes and auto.role_palettes.find(config.role_palette)
-      reaper.ImGui_Text(ctx,'Role palette')
-      if reaper.ImGui_BeginCombo(ctx,'##customize_role_palette',current and current.name or 'Legacy palette') then
-        for _,preset in ipairs(auto.role_palettes.presets) do
-          if reaper.ImGui_Selectable(ctx,preset.name,current and current.id==preset.id) then
-            edit('Choose role palette',function() auto.set_config('role_palette',preset.id) end)
-          end
-          reaper.ImGui_SameLine(ctx)
-          local colors={}
-          for _,group in ipairs({'Drums','Bass','Guitars','Keys','Orchestral','Vocals','Utility'}) do colors[#colors+1]=preset.colors[group] end
-          swatches(ctx,colors)
-        end
-        controls.capture_popup_wheel(ctx);reaper.ImGui_EndCombo(ctx)
-      end
-      if current then
-        local colors={}
-        for _,group in ipairs({'Drums','Bass','Guitars','Keys','Orchestral','Vocals','Utility'}) do colors[#colors+1]=current.colors[group] end
-        swatches(ctx,colors)
+      if config.style=='project' then
+        project_role_palette(ctx,config)
+      else
+        local current=role_palette(ctx,config)
+        if current then swatches(ctx,legacy_role_swatches(current)) end
       end
       reaper.ImGui_Separator(ctx)
       require('ReaSpect.widgets.track_roles').draw(ctx)
@@ -403,6 +646,9 @@ function M.draw_window(ctx)
 end
 function M.menu(ctx,track,on_default,selected_tracks)
   local targets=selected_tracks and #selected_tracks>0 and selected_tracks or {track}
+  local config=auto.config()
+  item(ctx,'Use automatic color',false,function() auto.set_modes(targets,'') end)
+  if config.enabled and reaper.ImGui_MenuItem(ctx,'Preview and apply to project...') then M.open_editor('apply') end
   local function common(key,normalize)
     local first
     for i,target in ipairs(targets) do
@@ -412,11 +658,26 @@ function M.menu(ctx,track,on_default,selected_tracks)
     end
     return first
   end
-  setup(ctx,targets)
-  reaper.ImGui_Separator(ctx)
+  if reaper.ImGui_BeginMenu(ctx,'Auto Color') then
+    config=draw_auto_setup(ctx,config)
+    controls.capture_popup_wheel(ctx)
+    reaper.ImGui_EndMenu(ctx)
+  end
+  if reaper.ImGui_BeginMenu(ctx,'Palettes') then
+    palettes(ctx,config)
+    if config.style=='names' or config.style=='legacy' then role_palette(ctx,config) end
+    controls.capture_popup_wheel(ctx)
+    reaper.ImGui_EndMenu(ctx)
+  end
+  folder_menu(ctx,config,targets)
+  type_menu(ctx,targets,false)
+  local can_inherit=true
+  for _,target in ipairs(targets) do if not reaper.GetParentTrack(target) then can_inherit=false end end
+  if can_inherit then
+    item(ctx,'Apply parent gradient',common('mode')=='folder_gradient',function() auto.set_modes(targets,'folder_gradient') end)
+  end
   local role_id=common('role')
   if reaper.ImGui_BeginMenu(ctx,'Assign role') then
-    local targets=selected_tracks and #selected_tracks>0 and selected_tracks or {track}
     local roles,groups,seen=auto.roles(),{},{}
     item(ctx,'Detect from track name',common('role')=='',function() auto.detect_roles(targets) end)
     if reaper.ImGui_MenuItem(ctx,'Edit roles...') then M.open_editor('roles') end
@@ -434,43 +695,29 @@ function M.menu(ctx,track,on_default,selected_tracks)
     controls.capture_popup_wheel(ctx)
     reaper.ImGui_EndMenu(ctx)
   end
-  local mode=common('mode',function(value,target)
+  local mode=common('mode',function(value)
     if value=='auto' then value='' end
-    return value
+    local effective=auto.effective_color_mode(value,config)
+    return effective=='auto' and '' or effective
   end)
   if reaper.ImGui_BeginMenu(ctx,'Track color') then
-  if mode==nil then reaper.ImGui_TextDisabled(ctx,'Mixed color behaviors') end
-  local can_inherit=true
-  for _,target in ipairs(targets) do if not reaper.GetParentTrack(target) then can_inherit=false end end
-  for _,entry in ipairs({{'Follow automatic colors',''}, {'Keep current color','keep'},
-      {'Same color as parent folder','inherit'}, {'Use role color','role'}, {'Use track palette','independent'}}) do
-    if entry[2]=='inherit' then reaper.ImGui_BeginDisabled(ctx,not can_inherit) end
-    item(ctx,entry[1],mode==entry[2],function()
-      local targets=selected_tracks and #selected_tracks>0 and selected_tracks or {track}
-      auto.set_modes(targets,entry[2])
-    end)
-    if entry[2]=='inherit' then reaper.ImGui_EndDisabled(ctx) end
-  end
-  if reaper.ImGui_MenuItem(ctx,"Reset this track's color to default") then on_default() end
-  reaper.ImGui_EndMenu(ctx)
-  end
-  reaper.ImGui_Separator(ctx)
-  if reaper.ImGui_BeginMenu(ctx,'Settings') then
-    if reaper.ImGui_BeginMenu(ctx,'Default folder colors') then
-      folder_options(ctx,auto.config().children,function(value) auto.set_config('children',value) end)
-      reaper.ImGui_EndMenu(ctx)
-    end
-    local config=auto.config()
-    set(ctx,'Role colors','roles',config.roles and '0' or '1',config.roles)
-    set(ctx,'Role icons','role_icons',config.role_icons and '0' or '1',config.role_icons)
-    if reaper.ImGui_MenuItem(ctx,'Color results...') then results_open=true end
-    item(ctx,'Reset color rules',false,auto.use_name_defaults)
-    if reaper.ImGui_BeginMenu(ctx,'Restore original colors...') then
-      item(ctx,'Restore originals',false,auto.restore)
-      reaper.ImGui_EndMenu(ctx)
+    if mode==nil then reaper.ImGui_TextDisabled(ctx,'Mixed color behaviors') end
+    local choices={{'Keep current color','keep'}, {'Same color as parent folder','inherit'}}
+    if config.style=='names' or config.style=='legacy' or config.style=='project' then choices[#choices+1]={'Use role color','role'} end
+    if config.style=='palette' or config.style=='legacy' or config.style=='project' then choices[#choices+1]={'Use track palette','independent'} end
+    for _,entry in ipairs(choices) do
+      if entry[2]=='inherit' then reaper.ImGui_BeginDisabled(ctx,not can_inherit) end
+      item(ctx,entry[1],mode==entry[2],function()
+        auto.set_modes(targets,entry[2])
+      end)
+      if entry[2]=='inherit' then reaper.ImGui_EndDisabled(ctx) end
     end
     reaper.ImGui_EndMenu(ctx)
   end
+  reaper.ImGui_Separator(ctx)
+  if reaper.ImGui_MenuItem(ctx,'Clear color (keep manual)') then on_default() end
+  if reaper.ImGui_MenuItem(ctx,'Color results...') then results_open=true end
+  if reaper.ImGui_MenuItem(ctx,'Color settings...') then require('ReaSpect.core.theme').open_appearance() end
   controls.capture_popup_wheel(ctx)
 end
 return M

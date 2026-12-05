@@ -1,6 +1,7 @@
 local persist = require('ReaSpect.core.persistence')
 local font_file = require('ReaSpect.core.font_file')
 local font_catalog = require('ReaSpect.core.font_catalog')
+local mixer_art = require('ReaSpect.widgets.mixer_art')
 local M = {editor_open=false,suggestions={},is_light=false,gui_scale=100}
 local min_scale,max_scale,scale_step=75,175,5
 local frame_scale=1
@@ -422,7 +423,11 @@ local function draw_font_settings(ctx)
   end
 end
 
-local function draw_editor_contents(ctx)
+local function draw_appearance(ctx,draw_track_colors)
+  if draw_track_colors then
+    draw_track_colors(ctx)
+    reaper.ImGui_Separator(ctx)
+  end
   if reaper.ImGui_BeginCombo(ctx,'GUI scale',M.gui_scale..'%') then
     for choice=min_scale,max_scale,scale_step do
       if reaper.ImGui_Selectable(ctx,choice..'%',choice==M.gui_scale) then M.set_gui_scale(choice) end
@@ -431,9 +436,18 @@ local function draw_editor_contents(ctx)
     reaper.ImGui_EndCombo(ctx)
   end
   reaper.ImGui_Separator(ctx)
-  reaper.ImGui_TextDisabled(ctx,'Text')
-  draw_font_settings(ctx)
-  reaper.ImGui_Separator(ctx)
+  local mixer_selection=mixer_art.selection()
+  local mixer_label='Follow REAPER theme'
+  for _,preset in ipairs(mixer_art.presets) do
+    if mixer_selection==preset.id then mixer_label=preset.label end
+  end
+  if reaper.ImGui_BeginCombo(ctx,'Mixer theme',mixer_label) then
+    if reaper.ImGui_Selectable(ctx,'Follow REAPER theme',mixer_selection=='auto') then mixer_art.set_selection('auto') end
+    for _,preset in ipairs(mixer_art.presets) do
+      if reaper.ImGui_Selectable(ctx,preset.label,mixer_selection==preset.id) then mixer_art.set_selection(preset.id) end
+    end
+    reaper.ImGui_EndCombo(ctx)
+  end
   reaper.ImGui_TextDisabled(ctx,'Import from the current REAPER theme')
   if reaper.ImGui_Button(ctx,'Auto Detect') then M.import('auto') end
   reaper.ImGui_SameLine(ctx);if reaper.ImGui_Button(ctx,'Import Dark') then M.import('dark') end
@@ -476,18 +490,46 @@ local function draw_editor_contents(ctx)
   if reaper.ImGui_Button(ctx,'Reset Dark') then M.reset(false) end
   reaper.ImGui_SameLine(ctx);if reaper.ImGui_Button(ctx,'Reset Light') then M.reset(true) end
 end
-function M.draw_editor(ctx)
+
+local appearance_requested=false
+function M.open_appearance()
+  M.editor_open=true
+  appearance_requested=true
+end
+
+local function draw_editor_contents(ctx,draw_track_colors)
+  if not reaper.ImGui_BeginTabBar then
+    draw_appearance(ctx,draw_track_colors)
+    reaper.ImGui_Separator(ctx)
+    draw_font_settings(ctx)
+    return
+  end
+  if not reaper.ImGui_BeginTabBar(ctx,'##settings_tabs') then return end
+  local flags=appearance_requested and reaper.ImGui_TabItemFlags_SetSelected and reaper.ImGui_TabItemFlags_SetSelected() or 0
+  appearance_requested=false
+  if reaper.ImGui_BeginTabItem(ctx,'Appearance',nil,flags) then
+    draw_appearance(ctx,draw_track_colors)
+    reaper.ImGui_EndTabItem(ctx)
+  end
+  if reaper.ImGui_BeginTabItem(ctx,'Text') then
+    draw_font_settings(ctx)
+    reaper.ImGui_EndTabItem(ctx)
+  end
+  reaper.ImGui_EndTabBar(ctx)
+end
+
+function M.draw_editor(ctx,draw_track_colors)
   if not M.editor_open then return end
   load()
   if reaper.ImGui_SetNextWindowSize and reaper.ImGui_Cond_FirstUseEver then reaper.ImGui_SetNextWindowSize(ctx,M.px(520),M.px(480),reaper.ImGui_Cond_FirstUseEver()) end
-  local visible,open=reaper.ImGui_Begin(ctx,'ReaSpect / Theme',true)
+  local visible,open=reaper.ImGui_Begin(ctx,'ReaSpect / Settings###ReaSpect / Theme',true)
   M.editor_open=open
   if not visible then return end
-  local ok,err=pcall(draw_editor_contents,ctx)
+  local ok,err=pcall(draw_editor_contents,ctx,draw_track_colors)
   reaper.ImGui_End(ctx)
   if not ok then
     M.editor_open=false
-    if reaper.ShowConsoleMsg then reaper.ShowConsoleMsg('ReaSpect theme editor: '..tostring(err)..'\n') end
+    if reaper.ShowConsoleMsg then reaper.ShowConsoleMsg('ReaSpect settings: '..tostring(err)..'\n') end
   end
 end
 function M.apply(ctx)

@@ -161,6 +161,17 @@ local function keywords_for(role)
   prepared[role]={source=source,entries=entries}
   return entries
 end
+local function name_forms(name)
+  local text=tostring(name or '')
+  return normalized(text),normalized(text:gsub('(%u)(%u%l)','%1 %2'):gsub('(%l)(%u)','%1 %2'))
+end
+function M.matches_name(name,role)
+  local text,camel=name_forms(name)
+  for _,entry in ipairs(keywords_for(role)) do
+    if text:find(entry.pattern,1,true) or camel:find(entry.pattern,1,true) then return true end
+  end
+  return false
+end
 function M.detect(name,roles)
   -- Sample names commonly put the instrument before a spaced dash and the
   -- sample description after it ("open hat - verb", "open hat - splash").
@@ -169,8 +180,7 @@ function M.detect(name,roles)
     local primary,word=M.detect(instrument,roles)
     if primary and primary.group~='Utility' then return primary,word end
   end
-  local text=normalized(name)
-  local camel=normalized(tostring(name or ''):gsub('(%u)(%u%l)','%1 %2'):gsub('(%l)(%u)','%1 %2'))
+  local text,camel=name_forms(name)
   local candidates={}
   for _,r in ipairs(roles) do
     if r.enabled then

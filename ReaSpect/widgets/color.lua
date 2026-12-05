@@ -37,9 +37,9 @@ local function active_palette(rgb_colors)
   for i,rgb in ipairs(rgb_colors) do packed[i]=(rgb<<8)|255 end
   return packed
 end
-local function choose(c,on_change)
+local function choose(c,on_change,slot)
   local r,g,b=rgba_to_rgb(c)
-  on_change(M.rgb_to_native(r,g,b))
+  on_change(M.rgb_to_native(r,g,b),slot)
 end
 
 local function mouse_color(ctx,native,on_change,has_menu,colors)
@@ -52,13 +52,12 @@ local function mouse_color(ctx,native,on_change,has_menu,colors)
   if changed then on_change(out) end
 end
 
-local function palette_popup(ctx,popup,packed,on_change,colors,columns,native)
-  if not (reaper.ImGui_BeginPopup and reaper.ImGui_BeginPopup(ctx,popup)) then return end
+local function draw_picker(ctx,packed,on_change,colors,columns,native)
   local flags=reaper.ImGui_ColorEditFlags_NoTooltip and reaper.ImGui_ColorEditFlags_NoTooltip() or 0
   for i,c in ipairs(colors or palette) do
     if i>1 and ((i-1)%(columns or 12))~=0 then reaper.ImGui_SameLine(ctx) end
     if reaper.ImGui_ColorButton(ctx,'##pal'..i,c,flags,18,18) then
-      choose(c,on_change)
+      choose(c,on_change,i)
       if reaper.ImGui_CloseCurrentPopup then reaper.ImGui_CloseCurrentPopup(ctx) end
     end
     if native then mouse_color(ctx,native,on_change,true,colors) end
@@ -69,6 +68,16 @@ local function palette_popup(ctx,popup,packed,on_change,colors,columns,native)
     if changed and custom then choose(((custom&0xFFFFFF)<<8)|255,on_change) end
   end
   controls.capture_popup_wheel(ctx)
+end
+
+function M.picker(ctx,native,on_change,rgb_colors)
+  local r,g,b=M.native_to_rgb(native)
+  draw_picker(ctx,rgb_to_rgba(r,g,b),on_change,active_palette(rgb_colors),8)
+end
+
+local function palette_popup(ctx,popup,packed,on_change,colors,columns,native)
+  if not (reaper.ImGui_BeginPopup and reaper.ImGui_BeginPopup(ctx,popup)) then return end
+  draw_picker(ctx,packed,on_change,colors,columns,native)
   reaper.ImGui_EndPopup(ctx)
 end
 

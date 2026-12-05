@@ -406,16 +406,17 @@ function M.draw(ctx, state)
   local header_h=px(27)
   reaper.ImGui_DrawList_AddRectFilled(dl,hx,hy,hx+hw,hy+header_h,theme.colors.frame or 0x292D31FF,2)
   local strip_w=px(13)
-  color.strip(ctx,'##trackcolor_'..tostring(t),api.track.color(t),strip_w,header_h,function(c)
+  local function set_color(c)
     edit(state,'Set track color',function(track,value)
       auto_colors.protect(track)
       api.track.set_color(track,value)
     end,c)
-  end,nil,'Track color',function()
-    auto_colors_menu.menu(ctx,t,function()
-      undo.edit('Reset track color',function() auto_colors.protect(t);api.track.set_color(t,0);reaper.UpdateArrange() end)
-    end,state.selected_tracks)
-  end,auto_colors.manual_palette(auto_colors.config()))
+  end
+  local function color_menu()
+    auto_colors_menu.menu(ctx,t,function() set_color(0) end,state.selected_tracks)
+  end
+  color.strip(ctx,'##trackcolor_'..tostring(t),api.track.color(t),strip_w,header_h,
+    set_color,nil,'Track color · Click for swatches · Right-click for options',color_menu,auto_colors.manual_palette(auto_colors.config()))
   local number_left=hx+strip_w
   local number_right=hx+px(40)
   reaper.ImGui_DrawList_AddRectFilled(dl,number_left,hy,number_right,hy+header_h,theme.colors.panel or 0x1D2024FF)
@@ -426,9 +427,10 @@ function M.draw(ctx, state)
   reaper.ImGui_DrawList_AddText(dl,number_left+(number_right-number_left-number_w)*0.5,hy+(header_h-number_h)*0.5,theme.colors.text or 0xD4D7DBFF,number_text)
 
   local icon_x=hx+hw-px(23)
-  local is_folder=reaper.GetMediaTrackInfo_Value(t,'I_FOLDERDEPTH')>0
+  local is_folder=api.track.folder_depth(t)>0
+  local folder_w=px(23)
   local name_x=number_right+px(5)
-  local name_w=math.max(1,icon_x-name_x-px(is_folder and 28 or 4))
+  local name_w=math.max(1,icon_x-name_x-px(4)-(is_folder and folder_w or 0))
   if M.rename and M.rename.track~=t then M.rename=nil end
   if M.rename and M.rename.track==t then
     local rename=M.rename
@@ -477,8 +479,8 @@ function M.draw(ctx, state)
     reaper.ImGui_DrawList_AddText(dl,name_x+4,hy+(header_h-text_h)*0.5,theme.colors.text or 0xD4D7DBFF,shown)
   end
   if is_folder then
-    reaper.ImGui_SetCursorScreenPos(ctx,icon_x-24,hy+2)
-    auto_colors_menu.folder_control(ctx,t)
+    reaper.ImGui_SetCursorScreenPos(ctx,icon_x-folder_w,hy+px(2))
+    auto_colors_menu.folder_control(ctx,t,folder_w,header_h-px(4))
   end
   reaper.ImGui_SetCursorScreenPos(ctx,icon_x,hy+2)
   local media_kind=track_media_kind(t)

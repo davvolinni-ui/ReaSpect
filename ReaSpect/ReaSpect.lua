@@ -1,20 +1,19 @@
 -- @description ReaSpect - context-sensitive inspector
--- @version 0.1.5-test
+-- @version 0.1.6-test
 -- @author Davvo
 -- @link https://forum.cockos.com/showthread.php?t=311132
 -- @about Testing release. Requires REAPER 6.8+ and ReaImGui. Read EULA.md before use.
 -- @changelog
---   Restyle the Channel strip with Studio Graphite Console artwork and track colors.
---   Add Record Mode and Input FX controls and keep track numbers inside the footer.
---   Search installed fonts as you type and apply exact faces, weights, or named variants.
---   Improve meter label contrast and reset clip holds at the start of a new pass.
---   Add RPS and RPS2 track and role palettes.
+--   Add Project Palette controls for track colors, role colors, buses, and FX channels.
+--   Add separate folder and bus child rules, gradient controls, and nested folder options.
+--   Expand role palette editing for families, keywords, icons, and shades.
+--   Add five Studio Graphite color variants and update the original teal artwork.
 -- @metapackage
 -- @provides
 --   [main] ../ReaSpect.lua > ReaSpect.lua
 --   core/*.lua > ReaSpect/core/
 --   widgets/*.lua > ReaSpect/widgets/
---   widgets/graphite-mixer.png > ReaSpect/widgets/graphite-mixer.png
+--   widgets/graphite-mixer*.png > ReaSpect/widgets/
 --   panels/*.lua > ReaSpect/panels/
 --   inspectors/*.lua > ReaSpect/inspectors/
 --   ../EULA.md > EULA.md

@@ -20,6 +20,7 @@ local track_notes = require('ReaSpect.widgets.track_notes')
 local native_ui = require('ReaSpect.core.native_ui')
 local diagnostics = require('ReaSpect.core.diagnostics')
 local auto_colors = require('ReaSpect.core.auto_colors')
+local mixer_art = require('ReaSpect.widgets.mixer_art')
 
 if not reaper.ImGui_CreateContext then
   reaper.ShowMessageBox('ReaSpect requires the ReaImGui extension.', 'ReaSpect', 0)
@@ -29,18 +30,48 @@ end
 -- Enable local diagnostics explicitly through ReaSpect's persistent ExtState.
 local persistence = require('ReaSpect.core.persistence')
 diagnostics.configure(persistence.get_bool('diagnostics_enabled',false) and (root..'/ReaSpect-diagnostics.log') or nil)
-local ctx = reaper.ImGui_CreateContext('ReaSpect')
+local window_name = 'ReaSpect'
+local ctx = reaper.ImGui_CreateContext(window_name)
 local brand_font
-if reaper.ImGui_CreateFont then
+if reaper.ImGui_CreateFont and reaper.ImGui_Attach then
   local bold=reaper.ImGui_FontFlags_Bold and reaper.ImGui_FontFlags_Bold() or 0
   local ok,font=pcall(reaper.ImGui_CreateFont,'Segoe UI',bold)
-  if ok then brand_font=font end
+  if ok and font then
+    -- The wordmark can go several frames without drawing while the tab is covered.
+    reaper.ImGui_Attach(ctx,font)
+    brand_font=font
+  end
 end
 local px=theme.px
 local running = true
 local dragging = nil
 local function flag(name) local f=reaper['ImGui_WindowFlags_'..name]; return f and f() or 0 end
 local window_flags = flag('NoScrollbar') + flag('NoScrollWithMouse')
+local can_check_dock_tab = reaper.GetOS and reaper.GetOS():match('^Win')
+  and reaper.ImGui_GetWindowDockID and reaper.DockIsChildOfDock
+  and reaper.GetMainHwnd and reaper.JS_Window_FindChild and reaper.JS_Window_Find
+  and reaper.JS_Window_IsWindow and reaper.JS_Window_IsVisible
+local dock_hwnd
+
+local function dock_tab_hidden()
+  if not can_check_dock_tab then return false end
+  local dock_id = reaper.ImGui_GetWindowDockID(ctx)
+  if dock_id >= 0 then
+    dock_hwnd = nil
+    return false
+  end
+  local dock_index = ~dock_id
+  if not dock_hwnd or not reaper.JS_Window_IsWindow(dock_hwnd)
+      or reaper.DockIsChildOfDock(dock_hwnd) ~= dock_index then
+    local hwnd = reaper.JS_Window_FindChild(reaper.GetMainHwnd(),window_name,true)
+    if not hwnd or reaper.DockIsChildOfDock(hwnd) ~= dock_index then
+      hwnd = reaper.JS_Window_Find(window_name,true) -- A floating docker is outside the main window.
+    end
+    dock_hwnd = hwnd and reaper.DockIsChildOfDock(hwnd) == dock_index and hwnd or nil
+  end
+  return dock_hwnd and not reaper.JS_Window_IsVisible(dock_hwnd)
+end
+
 -- A short dock uses a compact selected-track strip.  At widths too narrow for
 -- the side rack, its FX control stays on the strip instead of being clipped.
 local channel_child_flags = 0
@@ -50,10 +81,7 @@ local function finish_edits()
   -- The rack may have been hidden/collapsed since the drag began, so its own
   -- draw function is not guaranteed to see the mouse release.
   if rack.fx_toggle_drag then
-    local changed=rack.fx_toggle_drag.changed
-    rack.fx_toggle_drag=nil
-    undo.finish('Set FX enable state')
-    if changed and reaper.UpdateArrange then reaper.UpdateArrange() end
+    rack.finish_fx_toggle_drag()
   end
 end
 
@@ -122,8 +150,8 @@ local function theme_button()
     local dots=active and {palette.accent or 0xC6A4F3FF} or {palette.gold or 0xE5B84DFF,palette.accent or 0xC6A4F3FF,palette.route_receive or 0xEA5264FF}
     reaper.ImGui_DrawList_AddCircleFilled(dl,x+px(12)+math.cos(a)*px(4),y+px(12)+math.sin(a)*px(4),px(1.4),dots[active and 1 or i+1])
   end
-  if hovered then reaper.ImGui_SetTooltip(ctx,'ReaSpect theme editor') end
-  if hit then theme.editor_open=true end
+  if hovered then reaper.ImGui_SetTooltip(ctx,'ReaSpect settings') end
+  if hit then theme.open_appearance() end
 end
 
 local function brand_ink()
@@ -243,12 +271,15 @@ local function draw_frame()
   undo.set_context(table.concat(edit_context,'|'))
   track_notes.process(state)
   controls.begin_frame(ctx)
+  mixer_art.update_theme()
   -- Push theme colors for this frame and always pop them before the frame ends.
   theme.apply(ctx)
   if reaper.ImGui_SetNextWindowSize and reaper.ImGui_Cond_FirstUseEver then reaper.ImGui_SetNextWindowSize(ctx,px(280),px(760),reaper.ImGui_Cond_FirstUseEver()) end
-  local visible, open = reaper.ImGui_Begin(ctx,'ReaSpect',true,window_flags)
-  if not visible then track_notes.flush() end
-  if visible then
+  local visible, open = reaper.ImGui_Begin(ctx,window_name,true,window_flags)
+  -- REAPER can hide the native dock tab while Begin still returns true.
+  -- A hidden viewport cannot upload new images, and ReaImGui's D3D10 renderer
+  -- can crash on activation when it tries to release an image it never uploaded.
+  if visible and not dock_tab_hidden() then
     brand_wordmark()
     reaper.ImGui_SameLine(ctx)
     if reaper.ImGui_GetContentRegionAvail and reaper.ImGui_GetCursorPosX then
@@ -285,11 +316,7 @@ local function draw_frame()
         if i<#names then splitter(i,names,usable) end
       end
     end
-  end
-  -- ReaImGui's Lua binding expects End only when Begin reports the window as
-  -- visible (unlike Dear ImGui's C++ API). A collapsed window remains open but
-  -- has no matching window scope to end.
-  if visible then
+
     -- Active editors and popups retain their own keyboard behavior.
     if reaper.ImGui_IsWindowFocused and reaper.ImGui_FocusedFlags_RootAndChildWindows
         and reaper.ImGui_IsAnyItemActive and reaper.ImGui_IsPopupOpen
@@ -320,13 +347,16 @@ local function draw_frame()
         end
       end
     end
-    reaper.ImGui_End(ctx)
+  else
+    track_notes.flush()
   end
+  -- Even a hidden native dock tab has a window scope if Begin returned true.
+  if visible then reaper.ImGui_End(ctx) end
   if reaper.ImGui_IsMouseDown and not reaper.ImGui_IsMouseDown(ctx,0)
       and (not reaper.ImGui_IsAnyItemActive or not reaper.ImGui_IsAnyItemActive(ctx)) then finish_edits() end
   rack.finish_tcp_fx_drag(ctx,state)
-  theme.draw_editor(ctx)
   local auto_editor=package.loaded['ReaSpect.widgets.auto_colors']
+  theme.draw_editor(ctx,auto_editor and auto_editor.draw_appearance)
   if auto_editor and auto_editor.draw_window then auto_editor.draw_window(ctx) end
   theme.pop(ctx)
   return open
@@ -386,4 +416,4 @@ local function loop()
   end
 end
 
-loop()
+reaper.defer(loop)

@@ -1007,9 +1007,10 @@ local function fx_toggle_button(ctx,track,state,fx,index,width)
     if wheeled then set_fx_enabled(track,state,index,next_enabled,'Set FX bypass') end
     local drag=M.fx_toggle_drag
     if activated and not drag then
-      drag={track=track,enable=not fx.enabled,applied={},changed=false}
+      undo.flush_wheel()
+      undo.flush_gestures()
+      drag={project=reaper.EnumProjects(-1,''),track=track,enable=not fx.enabled,applied={},changed=false}
       M.fx_toggle_drag=drag
-      undo.begin('Set FX enable state')
     end
     drag=M.fx_toggle_drag
     local down=reaper.ImGui_IsMouseDown and reaper.ImGui_IsMouseDown(ctx,0)
@@ -1027,13 +1028,19 @@ local function fx_toggle_button(ctx,track,state,fx,index,width)
   return hit,hovered
 end
 
-local function finish_fx_toggle_drag(ctx)
+function M.finish_fx_toggle_drag()
   local drag=M.fx_toggle_drag
   if not drag then return end
-  if reaper.ImGui_IsMouseDown and reaper.ImGui_IsMouseDown(ctx,0) then return end
-  undo.finish('Set FX enable state')
-  if drag.changed then reaper.UpdateArrange() end
   M.fx_toggle_drag=nil
+  if drag.changed then
+    reaper.Undo_OnStateChangeEx2(drag.project,'Set FX enable state',2,-1)
+    reaper.UpdateArrange()
+  end
+end
+
+local function finish_fx_toggle_drag(ctx)
+  if reaper.ImGui_IsMouseDown and reaper.ImGui_IsMouseDown(ctx,0) then return end
+  M.finish_fx_toggle_drag()
 end
 
 local function fx_slot_menu(ctx,track,state,fx,index,popup,visual_slot)
