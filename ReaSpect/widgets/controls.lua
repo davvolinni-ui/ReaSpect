@@ -162,9 +162,12 @@ function M.drag_double(ctx,id,value,fmt,opts)
   opts=opts or {}
   if not reaper.ImGui_DragDouble then return M.input_double(ctx,id,value,fmt) end
   local speed=opts.drag_step or math.max((opts.step or .1)*.1,opts.quantum or 0)
-  local flags=reaper.ImGui_SliderFlags_AlwaysClamp and reaper.ImGui_SliderFlags_AlwaysClamp() or 0
-  local min,max=0,0
-  if opts.min or opts.max then min,max=opts.min or -1e100,opts.max or 1e100 end
+  -- Zero bounds allow free dragging, but AlwaysClamp can pin typed input to zero.
+  local min,max,flags=0,0,0
+  if opts.min or opts.max then
+    min,max=opts.min or -1e100,opts.max or 1e100
+    flags=reaper.ImGui_SliderFlags_AlwaysClamp and reaper.ImGui_SliderFlags_AlwaysClamp() or 0
+  end
   return reaper.ImGui_DragDouble(ctx,id,value,speed,min,max,fmt or '%.3f',flags)
 end
 

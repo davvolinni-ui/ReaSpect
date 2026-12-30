@@ -243,16 +243,14 @@ local function playback_offset(ctx,state)
         reaper.SetMediaTrackInfo_Value(track,'D_PLAY_OFFSET',is_samples and (old+(delta>0 and math.max(1,math.floor(delta+0.5)) or math.min(-1,math.ceil(delta-0.5)))) or old+delta/1000)
       end)
     end,tooltip=tooltip})
-  if any_track(state,function(track) return track_value(track,'D_PLAY_OFFSET')~=0 or (math.floor(track_value(track,'I_PLAY_OFFSET_FLAG'))&1)~=0 end) then
-    prop.checkbox(ctx,'Offset enabled','##playoffsetenabled',shared(state,function(track)
-      return (math.floor(track_value(track,'I_PLAY_OFFSET_FLAG'))&1)==0
-    end),function(v)
-      edit(state,'Enable track playback offset',function(track,enabled)
-        local flags=math.floor(track_value(track,'I_PLAY_OFFSET_FLAG'))
-        reaper.SetMediaTrackInfo_Value(track,'I_PLAY_OFFSET_FLAG',enabled and (flags&~1) or (flags|1))
-      end,v)
-    end,true)
-  end
+  prop.checkbox(ctx,'Offset enabled','##playoffsetenabled',shared(state,function(track)
+    return (math.floor(track_value(track,'I_PLAY_OFFSET_FLAG'))&1)==0
+  end),function(v)
+    edit(state,'Enable track playback offset',function(track,enabled)
+      local flags=math.floor(track_value(track,'I_PLAY_OFFSET_FLAG'))
+      reaper.SetMediaTrackInfo_Value(track,'I_PLAY_OFFSET_FLAG',enabled and (flags&~1) or (flags|1))
+    end,v)
+  end,true)
 end
 
 local function routing_summary(ctx,state)

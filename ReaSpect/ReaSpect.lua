@@ -1,13 +1,11 @@
 -- @description ReaSpect - context-sensitive inspector
--- @version 0.1.6-test
+-- @version 0.1.7-test
 -- @author Davvo
 -- @link https://forum.cockos.com/showthread.php?t=311132
 -- @about Testing release. Requires REAPER 6.8+ and ReaImGui. Read EULA.md before use.
 -- @changelog
---   Add Project Palette controls for track colors, role colors, buses, and FX channels.
---   Add separate folder and bus child rules, gradient controls, and nested folder options.
---   Expand role palette editing for families, keywords, icons, and shades.
---   Add five Studio Graphite color variants and update the original teal artwork.
+--   Keep Offset enabled visible when the playback offset is zero.
+--   Fix typed playback offset values reverting to zero after direct entry.
 -- @metapackage
 -- @provides
 --   [main] ../ReaSpect.lua > ReaSpect.lua
