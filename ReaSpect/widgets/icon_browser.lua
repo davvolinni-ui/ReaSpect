@@ -144,18 +144,27 @@ local function queue(ctx,name,path)
     reaper.ImGui_CloseCurrentPopup(ctx)
     return true
   end
-  if actions.queue(name,{request.track},path) then
+  for _,track in ipairs(request.tracks) do
+    if not reaper.ValidatePtr2(request.project,track,'MediaTrack*') or identity(track)~=request.guids[track] then return false end
+  end
+  if actions.queue(name,request.tracks,path) then
     reaper.ImGui_CloseCurrentPopup(ctx)
     return true
   end
   return false
 end
 
-function M.open(ctx,track)
+function M.open(ctx,track,tracks)
   local project=current_project()
   if not project or not track or not reaper.ValidatePtr2 or not reaper.ValidatePtr2(project,track,'MediaTrack*')
     or (reaper.GetMasterTrack and track==reaper.GetMasterTrack(project)) then return false end
   request={ctx=ctx,track=track,project=project,project_key=current_project_key(),guid=identity(track),search='',focus=true,reset_scroll=true}
+  request.tracks,request.guids={},{}
+  for _,target in ipairs(tracks or {track}) do
+    if not reaper.ValidatePtr2(project,target,'MediaTrack*') then request=nil;return false end
+    request.tracks[#request.tracks+1]=target
+    request.guids[target]=identity(target)
+  end
   reaper.ImGui_OpenPopup(ctx,POPUP)
   return true
 end
@@ -225,7 +234,7 @@ function M.draw(ctx,track)
   if changed then request.search=text;request.reset_scroll=true end
   local closed=false
   if reaper.ImGui_Button(ctx,'None##icon_none') then closed=queue(ctx,'icon_remove') end
-  tooltip(ctx,'Remove the focused track\'s custom icon.')
+  tooltip(ctx,request.on_pick and 'Remove the role icon.' or 'Remove icons from the selected tracks.')
   if not request.on_pick then
     reaper.ImGui_SameLine(ctx)
     if reaper.ImGui_Button(ctx,'Browse files...##icon_browse') then closed=queue(ctx,'icon_choose') or closed end

@@ -1186,6 +1186,15 @@ function M.assign_role(tracks,id)
   local config=M.config()
   local role=roles_model.by_id(M.roles(config),id)
   if not role then return end
+  if config.enabled and config.role_icons and M.project_allowed() then
+    for _,track in ipairs(tracks) do
+      if M.icon_mode(track)=='keep' then
+        track_put(track,'icon_mode','auto')
+        track_put(track,'last_icon','')
+        track_put(track,'last_icon_valid','0')
+      end
+    end
+  end
   if config.name_assigned_roles then name_assigned_tracks(tracks,role.name) end
   if config.style~='legacy' then
     for _,track in ipairs(tracks) do track_put(track,'role',id) end

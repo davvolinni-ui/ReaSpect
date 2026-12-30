@@ -482,8 +482,13 @@ function M.draw(ctx, state)
   end
   reaper.ImGui_SetCursorScreenPos(ctx,icon_x,hy+2)
   local media_kind=track_media_kind(t)
-  if track_tools.header_icon(ctx,t,18,22,media_kind,function() track_type_icon(ctx,media_kind) end) then
-    icon_browser.open(ctx,t)
+  local icon_tracks={}
+  local master=reaper.GetMasterTrack and reaper.GetMasterTrack(0)
+  each_track(state,function(track)
+    if track~=master then icon_tracks[#icon_tracks+1]=track end
+  end)
+  if track_tools.header_icon(ctx,t,18,22,media_kind,function() track_type_icon(ctx,media_kind) end,icon_tracks) then
+    icon_browser.open(ctx,t,icon_tracks)
   end
   icon_browser.draw(ctx,t)
   reaper.ImGui_SetCursorScreenPos(ctx,hx,hy+header_h)

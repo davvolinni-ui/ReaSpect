@@ -70,7 +70,7 @@ end
 
 -- Custom identity belongs to the track. Its media contents remain available
 -- in the tooltip; the Event header independently describes the active take.
-function M.header_icon(ctx,track,width,height,kind,draw_fallback)
+function M.header_icon(ctx,track,width,height,kind,draw_fallback,tracks)
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
   if not M.draw_icon(ctx,track,width,height) then draw_fallback() end
   reaper.ImGui_SetCursorScreenPos(ctx,x,y)
@@ -80,7 +80,9 @@ function M.header_icon(ctx,track,width,height,kind,draw_fallback)
   local clicked=reaper.ImGui_InvisibleButton(ctx,'##track_icon_'..tostring(track),width,height)
   controls.wheel_delta(ctx)
   local path=icon_path(track)
-  if ready and path~='' and controls.right_click(ctx) then actions.queue('icon_remove',{track}) end
+  if ready and controls.right_click(ctx) and (path~='' or #(tracks or {})>1) then
+    actions.queue('icon_remove',tracks or {track})
+  end
   if not ready then reaper.ImGui_EndDisabled(ctx) end
   prop.tooltip(ctx,'Track icon')
   return ready and clicked

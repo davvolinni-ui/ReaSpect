@@ -9,7 +9,7 @@ local actions={
   freeze_multi={id=40877,name='Track: Freeze to multichannel (render pre-fader, save/remove items and online FX)'},
   unfreeze={id=41644,name='Track: Unfreeze tracks (restore previously saved items and FX)'},
   input_fx={single=true,direct=true},
-  icon_set={single=true,direct=true},
+  icon_set={direct=true},
   -- Exact native descriptions verified in the installed executable. Resolve
   -- these from REAPER's action list rather than assume their numeric IDs.
   render_stereo={name='Track: Render tracks to stereo stem tracks (and mute originals)'},
@@ -129,21 +129,30 @@ local function perform(request)
     return
   end
   if request.name=='icon_set' then
-    local track=request.targets[1]
-    local _,current=reaper.GetSetMediaTrackInfo_String(track,'P_ICON','',false)
-    local _,mode=reaper.GetSetMediaTrackInfo_String(track,'P_EXT:ReaSpect.AutoColors.icon_mode','',false)
-    if current==request.value and mode=='keep' then return end
-    require('ReaSpect.core.undo').edit('Set track icon',function()
-      if current~=request.value then
-        local changed=reaper.GetSetMediaTrackInfo_String(track,'P_ICON',request.value,true)
-        if not changed then error('Could not set the selected track icon') end
+    local edits={}
+    for _,track in ipairs(request.targets) do
+      local _,current=reaper.GetSetMediaTrackInfo_String(track,'P_ICON','',false)
+      local _,mode=reaper.GetSetMediaTrackInfo_String(track,'P_EXT:ReaSpect.AutoColors.icon_mode','',false)
+      if current~=request.value or mode~='keep' then
+        edits[#edits+1]={track=track,current=current}
       end
-      reaper.GetSetMediaTrackInfo_String(track,'P_EXT:ReaSpect.AutoColors.icon_mode','keep',true)
-      reaper.GetSetMediaTrackInfo_String(track,'P_EXT:ReaSpect.AutoColors.last_icon','',true)
+    end
+    if #edits==0 then return end
+    return require('ReaSpect.core.undo').edit('Set track icon',function()
+      local failed=false
+      for _,edit in ipairs(edits) do
+        local track=edit.track
+        if edit.current==request.value or reaper.GetSetMediaTrackInfo_String(track,'P_ICON',request.value,true) then
+          reaper.GetSetMediaTrackInfo_String(track,'P_EXT:ReaSpect.AutoColors.icon_mode','keep',true)
+          reaper.GetSetMediaTrackInfo_String(track,'P_EXT:ReaSpect.AutoColors.last_icon','',true)
+        else
+          failed=true
+        end
+      end
       if reaper.TrackList_AdjustWindows then reaper.TrackList_AdjustWindows(false) end
       if reaper.UpdateArrange then reaper.UpdateArrange() end
+      if failed then error('Could not set the icon on every selected track') end
     end)
-    return
   end
   local selected={}
   each_project_track(project,function(track)

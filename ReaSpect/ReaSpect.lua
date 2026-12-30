@@ -1,11 +1,12 @@
 -- @description ReaSpect - context-sensitive inspector
--- @version 0.1.7-test
+-- @version 0.1.8-test
 -- @author Davvo
 -- @link https://forum.cockos.com/showthread.php?t=311132
 -- @about Testing release. Requires REAPER 6.8+ and ReaImGui. Read EULA.md before use.
 -- @changelog
---   Keep Offset enabled visible when the playback offset is zero.
---   Fix typed playback offset values reverting to zero after direct entry.
+--   Apply track icons to selected tracks and update track actions, role icons and automatic colors.
+--   Update all six Studio Graphite mixer images.
+--   Keep Offset enabled visible at zero and preserve typed playback offsets.
 -- @metapackage
 -- @provides
 --   [main] ../ReaSpect.lua > ReaSpect.lua
