@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="ReaSpect" commit="991700dac9ec6977a627dba0f9d2cd7a47261061">
+<index version="1" name="ReaSpect" commit="32848919aae6c6500b666bf0dc072a291d35e4e3">
   <category name="ReaSpect">
     <reapack name="ReaSpect.lua" type="script" desc="ReaSpect - context-sensitive inspector">
       <metadata>
@@ -353,6 +353,64 @@ Add five Studio Graphite color variants and update the original teal artwork.]]>
         <source file="ReaSpect/inspectors/audio.lua">https://github.com/davvolinni-ui/ReaSpect/raw/659f1442e5da1b998cd8e1895fe3236bd132308f/ReaSpect/inspectors/audio.lua</source>
         <source file="ReaSpect/inspectors/midi.lua">https://github.com/davvolinni-ui/ReaSpect/raw/659f1442e5da1b998cd8e1895fe3236bd132308f/ReaSpect/inspectors/midi.lua</source>
         <source file="EULA.md">https://github.com/davvolinni-ui/ReaSpect/raw/659f1442e5da1b998cd8e1895fe3236bd132308f/EULA.md</source>
+      </version>
+      <version name="0.1.7-test" author="Davvo" time="2026-12-30T07:51:52Z">
+        <changelog><![CDATA[Keep Offset enabled visible when the playback offset is zero.
+Fix typed playback offset values reverting to zero after direct entry.]]></changelog>
+        <source main="main" file="ReaSpect.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect.lua</source>
+        <source file="ReaSpect/core/auto_colors.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/auto_colors.lua</source>
+        <source file="ReaSpect/core/diagnostics.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/diagnostics.lua</source>
+        <source file="ReaSpect/core/font_catalog.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/font_catalog.lua</source>
+        <source file="ReaSpect/core/font_file.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/font_file.lua</source>
+        <source file="ReaSpect/core/fx_search.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/fx_search.lua</source>
+        <source file="ReaSpect/core/item_actions.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/item_actions.lua</source>
+        <source file="ReaSpect/core/item_selection.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/item_selection.lua</source>
+        <source file="ReaSpect/core/native_ui.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/native_ui.lua</source>
+        <source file="ReaSpect/core/palettes.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/palettes.lua</source>
+        <source file="ReaSpect/core/pan.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/pan.lua</source>
+        <source file="ReaSpect/core/persistence.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/persistence.lua</source>
+        <source file="ReaSpect/core/reaper_api.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/reaper_api.lua</source>
+        <source file="ReaSpect/core/role_icons.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/role_icons.lua</source>
+        <source file="ReaSpect/core/role_palettes.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/role_palettes.lua</source>
+        <source file="ReaSpect/core/slots.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/slots.lua</source>
+        <source file="ReaSpect/core/state.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/state.lua</source>
+        <source file="ReaSpect/core/theme.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/theme.lua</source>
+        <source file="ReaSpect/core/track_actions.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/track_actions.lua</source>
+        <source file="ReaSpect/core/track_roles.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/track_roles.lua</source>
+        <source file="ReaSpect/core/undo.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/core/undo.lua</source>
+        <source file="ReaSpect/widgets/auto_colors.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/auto_colors.lua</source>
+        <source file="ReaSpect/widgets/color.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/color.lua</source>
+        <source file="ReaSpect/widgets/controls.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/controls.lua</source>
+        <source file="ReaSpect/widgets/event_header.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/event_header.lua</source>
+        <source file="ReaSpect/widgets/fader.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/fader.lua</source>
+        <source file="ReaSpect/widgets/fades.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/fades.lua</source>
+        <source file="ReaSpect/widgets/fx_list.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/fx_list.lua</source>
+        <source file="ReaSpect/widgets/fx_parameters.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/fx_parameters.lua</source>
+        <source file="ReaSpect/widgets/graphite_presets.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/graphite_presets.lua</source>
+        <source file="ReaSpect/widgets/icon_browser.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/icon_browser.lua</source>
+        <source file="ReaSpect/widgets/input_selector.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/input_selector.lua</source>
+        <source file="ReaSpect/widgets/meter.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/meter.lua</source>
+        <source file="ReaSpect/widgets/mixer_art.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/mixer_art.lua</source>
+        <source file="ReaSpect/widgets/panel_body.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/panel_body.lua</source>
+        <source file="ReaSpect/widgets/property.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/property.lua</source>
+        <source file="ReaSpect/widgets/rack.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/rack.lua</source>
+        <source file="ReaSpect/widgets/routing.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/routing.lua</source>
+        <source file="ReaSpect/widgets/take_source.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/take_source.lua</source>
+        <source file="ReaSpect/widgets/track_notes.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/track_notes.lua</source>
+        <source file="ReaSpect/widgets/track_roles.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/track_roles.lua</source>
+        <source file="ReaSpect/widgets/track_tools.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/track_tools.lua</source>
+        <source file="ReaSpect/widgets/graphite-mixer-amethyst.png">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/graphite-mixer-amethyst.png</source>
+        <source file="ReaSpect/widgets/graphite-mixer-cobalt.png">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/graphite-mixer-cobalt.png</source>
+        <source file="ReaSpect/widgets/graphite-mixer-ember.png">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/graphite-mixer-ember.png</source>
+        <source file="ReaSpect/widgets/graphite-mixer-rose-quartz.png">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/graphite-mixer-rose-quartz.png</source>
+        <source file="ReaSpect/widgets/graphite-mixer-volt.png">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/graphite-mixer-volt.png</source>
+        <source file="ReaSpect/widgets/graphite-mixer.png">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/widgets/graphite-mixer.png</source>
+        <source file="ReaSpect/panels/channel.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/panels/channel.lua</source>
+        <source file="ReaSpect/panels/item.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/panels/item.lua</source>
+        <source file="ReaSpect/panels/track.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/panels/track.lua</source>
+        <source file="ReaSpect/inspectors/audio.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/inspectors/audio.lua</source>
+        <source file="ReaSpect/inspectors/midi.lua">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/ReaSpect/inspectors/midi.lua</source>
+        <source file="EULA.md">https://github.com/davvolinni-ui/ReaSpect/raw/32848919aae6c6500b666bf0dc072a291d35e4e3/EULA.md</source>
       </version>
     </reapack>
   </category>
