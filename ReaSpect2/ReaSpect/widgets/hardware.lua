@@ -50,9 +50,60 @@ function M.face(ctx,dl,x,y,w,h,on,hot,down,accent)
   slice(edge,w-edge,1/6,5/6)
   slice(w-edge,w,5/6,1)
 end
+local function disclosure_label(dl,x,y,w,h,line,tx,label,ink,open,tint)
+  local mid,cx,d=y+h/2,x+w-px(12),px(4)
+  if tx<cx-px(7) then
+    r.ImGui_DrawList_PushClipRect(dl,tx,y,cx-px(7),y+h,true)
+    r.ImGui_DrawList_AddText(dl,tx,math.floor(mid-line/2),ink,label)
+    r.ImGui_DrawList_PopClipRect(dl)
+  end
+  if open then
+    r.ImGui_DrawList_AddTriangleFilled(dl,cx-d,mid-d/2,cx+d,mid-d/2,cx,mid+d/2,tint)
+  else
+    r.ImGui_DrawList_AddTriangleFilled(dl,cx-d/2,mid-d,cx+d/2,mid,cx-d/2,mid+d,tint)
+  end
+end
+
+-- A compact, full-width disclosure for the main groups in focus mode.
+function M.focus_heading(ctx,state,key,icon,label)
+  local open=state.sections[key]~=false
+  local w=math.max(1,(r.ImGui_GetContentRegionAvail(ctx)))
+  local line=r.ImGui_GetTextLineHeight(ctx)
+  local h=math.max(px(21),line+px(5))
+  local x,y=r.ImGui_GetCursorScreenPos(ctx)
+  local gap=px(2)
+  y=y+gap
+  if r.ImGui_InvisibleButton(ctx,'##focus_group_'..key,w,h+gap) then
+    open=not open
+    state.set_section(key,open)
+  end
+  local dl=r.ImGui_GetWindowDrawList(ctx)
+  local mid=y+h/2
+  local tint=M.accent()
+  local bg=theme.is_light and 0x00000012 or 0x00000040
+  r.ImGui_DrawList_AddRectFilled(dl,x,y,x+w,y+h,bg,px(2))
+  if r.ImGui_IsItemHovered(ctx) then
+    r.ImGui_DrawList_AddRectFilled(dl,x,y,x+w,y+h,(tint&0xFFFFFF00)|0x24,px(2))
+  end
+  local tw=r.ImGui_CalcTextSize(ctx,label)
+  local tx=x+px(5)
+  if w>tw+px(46) then
+    M.icon(ctx,icon,tx,mid-px(7),px(14),tint)
+    tx=tx+px(19)
+  end
+  local ink=theme.is_light and 0x242A30FF or 0xE3E9EFFF
+  if not theme.is_light and M.contrast_ink(tint)==0x000000FF then ink=tint end
+  disclosure_label(dl,x,y,w,h,line,tx,label,ink,open,ink)
+  local left,right=tx+tw+px(7),x+w-px(21)
+  if left<right then
+    r.ImGui_DrawList_AddLine(dl,left,mid,right,mid,(tint&0xFFFFFF00)|0x90,1)
+  end
+  return open
+end
+
 -- Tools are disclosures, not immediate actions. Keep the text on a common left edge.
 function M.disclosure(ctx,id,icon,label,open)
-  local w=math.max(1,r.ImGui_GetContentRegionAvail(ctx))
+  local w=math.max(1,(r.ImGui_GetContentRegionAvail(ctx)))
   local h=math.max(px(26),r.ImGui_GetTextLineHeight(ctx)+px(8))
   local x,y=r.ImGui_GetCursorScreenPos(ctx)
   local hit=r.ImGui_InvisibleButton(ctx,id,w,h)
@@ -61,14 +112,7 @@ function M.disclosure(ctx,id,icon,label,open)
   r.ImGui_DrawList_AddRectFilled(dl,x,y,x+w,y+h,r.ImGui_IsItemHovered(ctx) and 0x394047FF or 0x292E33FF,px(3))
   local mid=y+h/2
   M.icon(ctx,icon,x+px(7),mid-px(8),px(16),tint)
-  r.ImGui_DrawList_AddText(dl,x+px(30),math.floor(mid-r.ImGui_GetTextLineHeight(ctx)/2),0xE6E9ECFF,label)
-  local cx=x+w-px(13)
-  local d=px(4)
-  if open then
-    r.ImGui_DrawList_AddTriangleFilled(dl,cx-d,mid-d/2,cx+d,mid-d/2,cx,mid+d/2,tint)
-  else
-    r.ImGui_DrawList_AddTriangleFilled(dl,cx-d/2,mid-d,cx+d/2,mid,cx-d/2,mid+d,tint)
-  end
+  disclosure_label(dl,x,y,w,h,r.ImGui_GetTextLineHeight(ctx),x+px(30),label,0xE6E9ECFF,open,tint)
   return hit
 end
 

@@ -1,6 +1,8 @@
-# ReaSpect 2.0.0
+# ReaSpect 2.1.0
 
 ReaSpect 2 puts Track, Event and Mixer controls in a single dockable inspector for REAPER.
+
+**New in 2.1.0** — Right-click Track, Event or Mixer to focus that panel. Right-click the same button again or press Escape to return to your layout. [Read the guide](ReaSpect2/Guide.md#focus-mode) or [see the changes](ReaSpect2/Changelog.md).
 
 ![ReaSpect 2](media/ReaSpect2-Promo.png)
 

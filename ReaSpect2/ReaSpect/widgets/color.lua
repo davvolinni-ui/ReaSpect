@@ -97,8 +97,12 @@ function M.swatch(ctx, id, color, on_change)
     local flags = reaper.ImGui_ColorEditFlags_NoInputs and reaper.ImGui_ColorEditFlags_NoInputs() or 0
     local changed, out = reaper.ImGui_ColorEdit3(ctx, id, packed>>8, flags)
     if changed and out then local nr,ng,nb=rgba_to_rgb(((out&0xFFFFFF)<<8)|255); on_change(M.rgb_to_native(nr,ng,nb)) end
+  elseif reaper.ImGui_DrawList_AddRectFilled and reaper.ImGui_Dummy then
+    local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
+    reaper.ImGui_Dummy(ctx,20,16)
+    reaper.ImGui_DrawList_AddRectFilled(reaper.ImGui_GetWindowDrawList(ctx),x,y,x+20,y+16,packed)
   else
-    reaper.ImGui_Text(ctx, '■')
+    reaper.ImGui_Text(ctx,('#%06X'):format(packed>>8))
   end
 end
 

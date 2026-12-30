@@ -89,7 +89,7 @@ function M.draw(ctx,state,items)
     function(v) edit('Set take pan',api.take.set_pan,v/100) end,
     '%+.2f dB','%+.0f %%',
     {step=0.1,drag_step=0.05,min=-150,max=60,default=0,targets=targets,on_delta=selection.delta_editor(takes,'Adjust take gain',gain,set_gain,-150,60),tooltip='Active take gain in dB; preserves take polarity.'},
-    {step=1,drag_step=1,min=-100,max=100,default=0,targets=targets,on_delta=selection.delta_editor(takes,'Adjust take pan',pan,set_pan,-100,100),tooltip='Take pan: −100% left, 0% center, +100% right.'})
+    {step=1,drag_step=1,min=-100,max=100,default=0,targets=targets,on_delta=selection.delta_editor(takes,'Adjust take pan',pan,set_pan,-100,100),tooltip='Take pan: -100% left, 0% center, +100% right.'})
   prop.dual_number(ctx,'Pitch','##pitch',shared(api.take.pitch),'Rate','##rate',shared(api.take.rate),
     function(v) edit('Set take transpose',api.take.set_pitch,v) end,
     function(v) edit('Set take playback rate',api.take.set_rate,v) end,
@@ -114,7 +114,7 @@ function M.draw_tuning(ctx,items)
         end
         prop.tooltip(ctx,'Wheel adjusts '..title..'. Right-click resets pitch.')
       end
-      tune_button('−1 '..unit..'##'..key..'down',(width-4)/2,-step)
+      tune_button('-1 '..unit..'##'..key..'down',(width-4)/2,-step)
       reaper.ImGui_SameLine(ctx,0,4)
       tune_button('+1 '..unit..'##'..key..'up',-1,step)
     end)

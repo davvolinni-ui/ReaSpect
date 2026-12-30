@@ -412,6 +412,7 @@ function M.draw(ctx,state)
   local title='FX parameters · '..count
   local hint='Touch a parameter in an FX window.'
   local compact=reaper.ImGui_CalcTextSize(ctx,hint)>width
+  if state.fx_default then state.fx_default(count) end
   local open=prop.section(ctx,state,'track_fx_parameters',compact and 'FX params · '..count or title,false)
   if compact then prop.tooltip(ctx,title..(count==0 and '\n'..hint..' Choose Param > Show in track controls.' or '')) end
   if not open then return end

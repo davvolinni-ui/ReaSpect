@@ -383,8 +383,9 @@ function M.draw(ctx, state)
     return api.track.auto_arm(tr) or api.track.recmode(tr)~=0 or api.track.monitor(tr)~=0
   end)
   local offset=any_track(state,function(tr)
-    return track_value(tr,'D_PLAY_OFFSET')~=0
+    return track_value(tr,'D_PLAY_OFFSET')~=0 and (math.floor(track_value(tr,'I_PLAY_OFFSET_FLAG'))&1)==0
   end)
+  if state.track_defaults then state.track_defaults(t,offset,has_note) end
   local lanes=shared(state,api.track.free_mode)
   local hx,hy=reaper.ImGui_GetCursorScreenPos(ctx)
   local hw=reaper.ImGui_GetContentRegionAvail(ctx) or 240
@@ -442,8 +443,11 @@ function M.draw(ctx, state)
     reaper.ImGui_SetCursorScreenPos(ctx,right,hy+px(2))
     if hardware.button(ctx,'##show_notes','notes',nil,px(22),header_h-px(4),true,nil,'Show track notes',nil,'status') then
       undo.flush_gestures()
-      M.tab=4
-      persist.set('track_tab',4)
+      if not state.focus_panel then
+        M.tab=4
+        persist.set('track_tab',4)
+      end
+      if state.focus_panel then state.set_section('group_tools',true) end
       state.set_section('track_notes',true)
       M.reveal_note=true
     end
@@ -575,11 +579,16 @@ function M.draw(ctx, state)
     end
   end
   local tight=remaining<px(75)
-  if not tight then tabs() end
+  local all=state.focus_panel=='track'
+  local function group(index,icon,title)
+    if not all then return M.tab==index end
+    return hardware.focus_heading(ctx,state,'group_'..icon,icon,title)
+  end
+  if not all and not tight then tabs() end
   local _,body_y=reaper.ImGui_GetCursorScreenPos(ctx)
-  local _,content=panel_body.draw(ctx,'##track_body_'..M.tab,function()
-    if tight then tabs() end
-    if M.tab==1 then
+  local _,content=panel_body.draw(ctx,'##track_body_'..(all and 'focus' or M.tab),function()
+    if tight and not all then tabs() end
+    if group(1,'record','INPUT') then
       input_combo(ctx,state)
       prop.enum(ctx,'Record mode','##recmode',shared(state,api.track.recmode),recmodes,{0,1,2,3,4,5,6,7,8},function(v)
         edit(state,'Set record mode',api.track.set_recmode,v)
@@ -613,7 +622,8 @@ function M.draw(ctx, state)
       prop.tooltip(ctx,'Automatically arm while selected in REAPER. Deselecting disarms this track.')
       input_fx_control(ctx,t)
       state.input_controls_visible=regular and mode_visible and reaper.ImGui_IsItemVisible(ctx)
-    elseif M.tab==2 then
+    end
+    if group(2,'route','ROUTING') then
       routing_summary(ctx,state)
       prop.number(ctx,'Channels','##trackch',shared(state,api.track.channels),function(v)
         edit(state,'Set track channels',api.track.set_channels,math.max(2,math.min(128,math.floor(v/2+0.5)*2)))
@@ -630,7 +640,8 @@ function M.draw(ctx, state)
           edit(state,'Set track pan law',pan.set_law,v)
         end,{default=-1,tooltip='Center attenuation; + gain enables REAPER\'s gain compensation. Existing pan taper is preserved.'})
       end
-    elseif M.tab==3 then
+    end
+    if group(3,'automation','AUTOMATION') then
       local function change(v) edit(state,'Set automation mode',api.track.set_automation,v) end
       local full=mode=='__MIXED__' and 'Mixed' or automodes[mode+1] or 'Custom'
       local opts={default=0,tooltip='Automation · '..full}
@@ -650,7 +661,8 @@ function M.draw(ctx, state)
         track_actions.queue('envelopes',{t})
       end
       fx_parameters.draw(ctx,state)
-    else
+    end
+    if group(4,'tools','TOOLS') then
       if regular and prop.section(ctx,state,'track_print','Freeze & render',false) then
         freeze_controls(ctx,state)
         track_tools.render(ctx,state)
@@ -669,7 +681,7 @@ function M.draw(ctx, state)
       M.reveal_note=nil
     end
   end,state.empty_event_height)
-  if content then M.fit_height=math.ceil(body_y-hy+content+px(3)) end
+  if content and not all then M.fit_height=math.ceil(body_y-hy+content+px(3)) end
 end
 
 return M

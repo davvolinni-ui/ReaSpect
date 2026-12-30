@@ -102,7 +102,7 @@ end
 function M.draw_button(ctx,id,label,width,height)
   width,height=math.max(1,width),math.max(1,height)
   if not (reaper.ImGui_InvisibleButton and reaper.ImGui_GetWindowDrawList) then
-    return reaper.ImGui_Button(ctx,label..'  ▾'..id,width,height)
+    return reaper.ImGui_Button(ctx,label..'  v'..id,width,height)
   end
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
   local hit=reaper.ImGui_InvisibleButton(ctx,id,width,height)
@@ -130,7 +130,12 @@ function M.draw_button(ctx,id,label,width,height)
   end
   reaper.ImGui_DrawList_AddText(dl,x+inset,y+(height-text_height)/2,0xDADDE1FF,label)
   if not mixer_art.draw(ctx,dl,'input_arrow',arrow_left,y+height*0.31,height,height*0.38) then
-    reaper.ImGui_DrawList_AddText(dl,arrow_left+inset,y+(height-text_height)/2,0xC3C9CAFF,'▾')
+    local cx,cy,d=arrow_left+height/2,y+height/2,height*.17
+    if reaper.ImGui_DrawList_AddTriangleFilled then
+      reaper.ImGui_DrawList_AddTriangleFilled(dl,cx-d,cy-d/2,cx+d,cy-d/2,cx,cy+d/2,0xC3C9CAFF)
+    else
+      reaper.ImGui_DrawList_AddText(dl,arrow_left+inset,y+(height-text_height)/2,0xC3C9CAFF,'v')
+    end
   end
   if resize_font then reaper.ImGui_PopFont(ctx) end
   return hit

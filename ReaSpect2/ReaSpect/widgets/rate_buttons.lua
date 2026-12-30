@@ -45,7 +45,7 @@ function M.draw(ctx,takes,item)
         end)
       end
     end
-    button('##rate_half','½×',.5,'Halve')
+    button('##rate_half','0.5x',.5,'Halve')
     reaper.ImGui_SameLine(ctx,0,4)
     if info then
       if hardware.button(ctx,'##rate_match',nil,'Match',width,22,false,nil,
@@ -57,7 +57,7 @@ function M.draw(ctx,takes,item)
       end
       reaper.ImGui_SameLine(ctx,0,4)
     end
-    button('##rate_double','2×',2,'Double')
+    button('##rate_double','2x',2,'Double')
   end,{min_field=info and 3*(reaper.ImGui_CalcTextSize(ctx,'Match')+5)+8 or nil})
 end
 return M

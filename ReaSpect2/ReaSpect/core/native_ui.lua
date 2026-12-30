@@ -14,7 +14,11 @@ local function event(name,job,started,reason)
     require('ReaSpect.core.action_notice').cancel(job.label,why)
   end
   local detail=tostring(job.label)..' elapsed='..string.format('%.4f',math.max(0,now()-started))
-  if reason then detail=detail..' '..tostring(reason):sub(1,240):gsub('[\r\n]',' ') end
+  if reason then
+    local text=tostring(reason)
+    if #text>240 then text=text:sub(1,utf8.offset(text,0,241)-1) end
+    detail=detail..' '..text:gsub('[\r\n]',' ')
+  end
   require('ReaSpect.core.diagnostics').event(name,detail)
 end
 

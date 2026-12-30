@@ -563,7 +563,7 @@ local function light_button(ctx, id, enabled, on_click)
   end
   if reaper.ImGui_InvisibleButton then
     if reaper.ImGui_InvisibleButton(ctx, id, 18, 22) and on_click then on_click() end
-  elseif reaper.ImGui_Button(ctx, (enabled and '●' or '○') .. id, 18, 22) and on_click then on_click() end
+  elseif reaper.ImGui_Button(ctx, (enabled and 'X' or '-') .. id, 18, 22) and on_click then on_click() end
 end
 
 local function safe_child(ctx, id, w, h, flags, fn)
@@ -596,12 +596,6 @@ local function slot_button(ctx, label, id, enabled, on_click, on_toggle, offline
     reaper.ImGui_SameLine(ctx)
     light_button(ctx, '##' .. id .. '_bypass', enabled, function() on_toggle(not enabled) end)
   end
-end
-
-local function compact_fx_name(name)
-  local out = (name or ''):gsub('^[^:]+:%s*', ''):gsub('%s*%([^%)]*%)%s*$', '')
-  if #out > 17 then out = out:sub(1, 16) .. '…' end
-  return out
 end
 
 local function routing_button(ctx, track, on_click, compact)

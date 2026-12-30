@@ -201,6 +201,38 @@ end
 function M.get_fx() if not M.fx then M.fx=api.track_fx(M.selected_track) end return M.fx end
 function M.get_sends() if not M.sends then M.sends=api.sends(M.selected_track) end return M.sends end
 function M.get_receives() if not M.receives then M.receives=api.receives(M.selected_track) end return M.receives end
+-- Overlay only layout choices. Edits and selection changes still reach live state.
+function M.focus_view(key)
+  local view={focus_panel=key,panels={[key]=true},channel_rack_only=false}
+  if key~='channel' then
+    local sections={track_recording=true}
+    for name in pairs(M.sections) do sections[name]=true end
+    view.sections=sections
+    local overrides={}
+    view.set_section=function(name,value)
+      sections[name]=value
+      overrides[name]=true
+    end
+    if key=='track' then
+      sections.track_print,sections.track_placement,sections.track_icons,sections.track_tools=false,false,false,false
+      sections.track_advanced,sections.track_notes,sections.track_fx_parameters=false,false,false
+      local last_track
+      view.track_defaults=function(track,offset,notes)
+        if last_track~=track then
+          last_track=track
+          overrides.track_advanced,overrides.track_notes,overrides.track_fx_parameters=nil,nil,nil
+        end
+        if not overrides.track_advanced then sections.track_advanced=offset end
+        if not overrides.track_notes then sections.track_notes=not not notes end
+      end
+      view.fx_default=function(count)
+        if not overrides.track_fx_parameters then sections.track_fx_parameters=count>0 end
+      end
+    end
+  end
+  return setmetatable(view,{__index=M,__newindex=M})
+end
+
 function M.set_panel(name, value) M.panels[name]=value; persist.set_bool('panel_'..name,value) end
 function M.set_height(name, value) M.heights[name]=value; persist.set('height_'..name,value) end
 function M.set_section(name, value) M.sections[name]=value; persist.set_bool('section_'..name,value) end

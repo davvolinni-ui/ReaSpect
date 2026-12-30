@@ -20,7 +20,7 @@ function M.draw(ctx,state,items)
   local width=reaper.ImGui_GetContentRegionAvail(ctx)
   local w=math.min(44,width*.2)
   local function octave(step,name)
-    local hit=hardware.button(ctx,'##'..name,nil,step>0 and '+12' or '−12',w,26,false,nil,'Click: '..(step>0 and 'up' or 'down')..' one octave · Wheel: octaves')
+    local hit=hardware.button(ctx,'##'..name,nil,step>0 and '+12' or '-12',w,26,false,nil,'Click: '..(step>0 and 'up' or 'down')..' one octave · Wheel: octaves')
     local n=controls.detents(controls.wheel_delta(ctx))
     if n~=0 then step=n*12 end
     if hit or n~=0 then

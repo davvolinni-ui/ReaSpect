@@ -44,18 +44,6 @@ local function apply(data,finish)
   end
   if data[6]~=state.channel_mode() then state.set_channel_mode(data[6]) end
 end
-function M.mixer_menu(ctx,finish)
-  if r.ImGui_BeginPopup(ctx,'##mixer_modes') then
-    for i,label in ipairs(modes) do
-      if r.ImGui_MenuItem(ctx,label,nil,state.channel_mode()==i-1) then
-        local data=M.current()
-        data[6]=i-1
-        apply(data,finish)
-      end
-    end
-    r.ImGui_EndPopup(ctx)
-  end
-end
 local function panel(ctx,label,key,idx,width,finish)
   local clicked=hardware.button(ctx,'##layout_'..key,key=='item' and 'audio' or key,label,width,px(26),state.panels[key])
   local moved=controls.toggle(ctx,state.panels[key])

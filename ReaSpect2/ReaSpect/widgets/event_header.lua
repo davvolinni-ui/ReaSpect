@@ -45,7 +45,7 @@ function M.draw(ctx,opts)
   local badge=opts.multiple and 'Events' or 'Event '..tostring(opts.badge)
   local full_badge=badge
   if width<px(245) or width-reaper.ImGui_CalcTextSize(ctx,badge)<px(170) then
-    badge=(opts.multiple and '×' or 'E')..tostring(opts.badge)
+    badge=(opts.multiple and 'x' or 'E')..tostring(opts.badge)
   end
   local bw,bh=reaper.ImGui_CalcTextSize(ctx,badge)
   local left=x+px(13)

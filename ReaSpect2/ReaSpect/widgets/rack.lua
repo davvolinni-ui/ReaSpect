@@ -59,8 +59,8 @@ local function db(v) return v <= 0.000001 and -60 or 20*math.log(v, 10) end
 local function lin(v) return 10^(v/20) end
 local function cut(s, max_chars)
   s=s or ''
-  if #s <= max_chars then return s end
-  return s:sub(1, math.max(1,max_chars-1)) .. '…'
+  if #s<=max_chars or (utf8.len(s) or 0)<=max_chars then return s end
+  return s:sub(1,utf8.offset(s,max_chars)-1)..'…'
 end
 local function row_text(ctx,dl,x,y,width,height,ink,text,role)
   local size=(theme.font_sizes and theme.font_sizes[role or 'body']) or 12

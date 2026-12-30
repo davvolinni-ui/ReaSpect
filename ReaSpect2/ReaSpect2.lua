@@ -1,5 +1,5 @@
 -- @description ReaSpect2 - Track and Event inspector
--- @version 2.0.0
+-- @version 2.1.0
 -- @author Davvo
 -- @link https://forum.cockos.com/showthread.php?t=311132
 -- @about
@@ -7,7 +7,9 @@
 --   Run ReaSpect2.lua from the Main action list. Read EULA.md before use.
 --   Both inspectors can edit the same project. Run one at a time for selection following.
 -- @changelog
---   Track and Event controls, mixer, master metering and project-specific FX pins.
+--   Right-click Track, Event or Mixer to focus a panel. Right-click again or press Escape to restore the layout.
+--   Collapse individual settings groups in Track and Event focus views.
+--   Improve symbol display across fonts and keep multilingual routing labels intact when shortened.
 -- @metapackage
 -- @provides
 --   [main] ../ReaSpect2.lua > ReaSpect2.lua

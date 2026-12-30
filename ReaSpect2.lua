@@ -101,37 +101,55 @@ local function finish_edits(mouse_release)
 end
 
 local expanded,manual_tab
+local focus,previous_expanded
+local function toggle_focus(key)
+  finish_edits()
+  track_notes.flush()
+  if not focus then previous_expanded=expanded end
+  expanded=nil
+  if focus and (not key or focus.focus_panel==key) then
+    focus,expanded,previous_expanded=nil,previous_expanded,nil
+  elseif key then
+    focus=state.focus_view(key)
+  end
+end
 local layouts=require('ReaSpect.widgets.layout_settings')
 local master=require('ReaSpect.widgets.master_meter')
 local function finish_layout()
   finish_edits()
   track_notes.flush()
+  focus,previous_expanded=nil,nil
   expanded,dragging,manual_tab=nil,nil,nil
 end
 local colors=require('ReaSpect.core.inspector_color')
 local accents={}
 local function panel_button(key)
-  local active = state.panels[key]
-  local icon=({track='track',item='audio',channel=state.channel_rack_only and 'takes' or 'gain'})[key]
+  local focused=focus and focus.focus_panel==key
+  local active = (focus or state).panels[key]
+  local icon=({track='track',item='audio',channel=(focus or state).channel_rack_only and 'takes' or 'gain'})[key]
   local hit=hardware.button(ctx,'##panel_'..key,icon,nil,px(25),px(24),active,accents.toolbar)
-  local menu=key=='channel' and reaper.ImGui_IsItemClicked(ctx,1)
+  local right=reaper.ImGui_IsItemClicked(ctx,1)
+  if focused then
+    local x=reaper.ImGui_GetItemRectMin(ctx)
+    local x2,y2=reaper.ImGui_GetItemRectMax(ctx)
+    reaper.ImGui_DrawList_AddLine(reaper.ImGui_GetWindowDrawList(ctx),x+px(4),y2-1,x2-px(4),y2-1,accents.toolbar,px(2))
+  end
   if reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx) and reaper.ImGui_SetTooltip then
     local tips={track='Track',item='Event',channel='Mixer'}
     local tip=tips[key] or key
     if key=='channel' then
-      tip=not active and 'Mixer hidden — click for mixer + FX / Sends'
+      tip=not state.panels.channel and 'Mixer hidden — click for mixer + FX / Sends'
         or (state.channel_rack_only and 'FX / Sends only — click to hide Mixer'
           or 'Mixer + FX / Sends — click for FX / Sends only')
-      tip=tip..'\nRight-click to choose a mixer mode'
     end
+    tip=tip..(focused and '\nRight-click to restore layout' or '\nRight-click to focus '..tips[key])
     reaper.ImGui_SetTooltip(ctx,tip)
   end
-  if menu then reaper.ImGui_OpenPopup(ctx,'##mixer_modes') end
-  if key=='channel' then layouts.mixer_menu(ctx,finish_layout) end
-  if hit then
+  if right then toggle_focus(key)
+  elseif hit then
     finish_layout()
     if key=='channel' then state.cycle_channel(false)
-    else state.set_panel(key,not active) end
+    else state.set_panel(key,not state.panels[key]) end
   end
 end
 
@@ -267,7 +285,7 @@ local function draw_panel(name, height, draw)
   local child_flags = 0
   local fixed_header=name=='track' or name=='item'
   local child_window_flags = controls.scroll_flags(fixed_header and flag('NoScrollbar') or channel_child_flags)
-  local visible = reaper.ImGui_BeginChild(ctx,'##'..name,-1,height,child_flags,child_window_flags)
+  local visible = reaper.ImGui_BeginChild(ctx,(focus and '##focus_' or '##')..name,-1,height,child_flags,child_window_flags)
   if visible then
     if fixed_header then reaper.ImGui_SetScrollY(ctx,0) end
     controls.inspector_scope(fixed_header)
@@ -299,7 +317,7 @@ local function draw_frame()
   for _,track in ipairs(state.selected_tracks or {}) do edit_context[#edit_context+1]=tostring(track) end
   for _,item in ipairs(state.selected_items or {}) do edit_context[#edit_context+1]=tostring(item) end
   undo.set_context(table.concat(edit_context,'|'))
-  track_notes.process(state)
+  track_notes.process(focus or state)
   controls.begin_frame(ctx)
   mixer_art.update_theme()
   -- Push theme colors for this frame and always pop them before the frame ends.
@@ -346,12 +364,13 @@ local function draw_frame()
     local aw,ah = reaper.ImGui_GetContentRegionAvail(ctx)
     ah = ah or 600
     local names={}
-    local folded=state.panels.item and state.panels.track and #state.selected_items==0
+    local view=focus or state
+    local folded=view.panels.item and view.panels.track and #state.selected_items==0
     local weights={track=state.heights.track,item=state.heights.item,channel=state.heights.channel}
     if folded then weights.track=weights.track+weights.item end
-    if state.panels.track then names[#names+1]='track' end
-    if state.panels.item and not folded then names[#names+1]='item' end
-    if state.panels.channel then names[#names+1]='channel' end
+    if view.panels.track then names[#names+1]='track' end
+    if view.panels.item and not folded then names[#names+1]='item' end
+    if view.panels.channel then names[#names+1]='channel' end
     if dragging and not reaper.ImGui_IsMouseDown(ctx,0) then
       for name,value in pairs(state.heights) do state.set_height(name,value) end
       dragging=nil
@@ -363,23 +382,23 @@ local function draw_frame()
       draw_panel(n,h,function()
         if n=='track' then
           state.empty_event_height=folded and h>px(110) and line+px(4) or nil
-          track_panel.draw(ctx,state)
+          track_panel.draw(ctx,view)
           if state.empty_event_height then
             local message=state.other_track_items>0 and 'Event · selection on another track' or 'Event · no selection'
             reaper.ImGui_TextDisabled(ctx,message)
           end
         elseif n=='item' then
           state.expand_event=not expanded and #names>1 and function() expanded='item' end or nil
-          item_panel.draw(ctx,state)
+          item_panel.draw(ctx,view)
         else
-          meter_visible=not state.channel_rack_only and state.selected_track~=nil
+          meter_visible=not view.channel_rack_only and state.selected_track~=nil
           if meter_visible then meter.update_transport(state.project,state.selected_track,true) end
-          channel_panel.draw(ctx,state)
+          channel_panel.draw(ctx,view)
         end
       end)
     end
     if #names==0 then reaper.ImGui_TextDisabled(ctx,'All panels hidden')
-    elseif not expanded and ah<#names*(line+px(8)) then
+    elseif not focus and not expanded and ah<#names*(line+px(8)) then
       for i,n in ipairs(names) do
         if i>1 then reaper.ImGui_SameLine(ctx) end
         if reaper.ImGui_Button(ctx,({track='Track',item='Event',channel='Mix'})[n],math.max(1,(aw-px(10))/#names),0) then
@@ -406,15 +425,15 @@ local function draw_frame()
         end
       end
       if manual_tab~=track_panel.tab then manual_tab=nil end
-      if not compact and state.fit_track and not manual_tab and state.selected_track then
+      if not focus and not compact and state.fit_track and not manual_tab and state.selected_track then
         layout.fit(heights,minimum,track_panel.fit_height)
       end
       local slot,strip,cut
-      if not compact then slot,strip,cut=master.plan(names,heights,minimum,px,line) end
+      if not compact then slot,strip,cut=master.plan(names,heights,minimum,px,line,focus~=nil) end
       if slot==0 then master.draw(ctx,strip,meter.fill_color()) end
       for i,n in ipairs(names) do
         local h=heights[n]-(cut and cut[n] or 0)
-        if compact and h<minimum[n] then
+        if not focus and compact and h<minimum[n] then
           local label=({track='Track',item='Event',channel='Mixer'})[n]
           if reaper.ImGui_Button(ctx,'Expand '..label..'##compact_'..n,-1,math.max(line,h)) then expanded=n end
         else
@@ -433,6 +452,9 @@ local function draw_frame()
         and reaper.ImGui_IsWindowFocused(ctx,reaper.ImGui_FocusedFlags_RootAndChildWindows())
         and not reaper.ImGui_IsAnyItemActive(ctx)
         and not reaper.ImGui_IsPopupOpen(ctx,'',reaper.ImGui_PopupFlags_AnyPopupId() | reaper.ImGui_PopupFlags_AnyPopupLevel()) then
+      if focus and reaper.ImGui_Key_Escape and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_Escape(),false) then
+        toggle_focus()
+      end
       if reaper.ImGui_IsKeyPressed and reaper.ImGui_Key_Space
           and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_Space(),false)
           and (not reaper.ImGui_GetKeyMods or reaper.ImGui_GetKeyMods(ctx)==0) then

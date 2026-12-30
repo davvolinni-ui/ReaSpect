@@ -40,14 +40,14 @@ end
 
 -- Keep the splitter math in the original coordinate system. Only the
 -- displayed inspector bodies are shortened, never the channel strip.
-function M.plan(names,heights,minimum,px,line)
+function M.plan(names,heights,minimum,px,line,focused)
   if not M.enabled then return end
   local height=math.ceil(math.max(px(36),2*line))
   local cost=height+math.ceil(px(2))
   local room=0
   local slot=0
   for i,name in ipairs(names) do
-    if name~='channel' then room=room+math.max(0,heights[name]-minimum[name]) end
+    if focused or name~='channel' then room=room+math.max(0,heights[name]-minimum[name]) end
     if M.position=='Bottom' or name=='track' and M.position~='Top'
       or name=='item' and M.position=='Under Event' then slot=i end
   end
@@ -58,8 +58,8 @@ function M.plan(names,heights,minimum,px,line)
   cost=cost+visible_rows*row
   local cut={}
   local left=cost
-  for _,name in ipairs({'item','track'}) do
-    if heights[name] then
+  for _,name in ipairs({'item','track','channel'}) do
+    if heights[name] and (focused or name~='channel') then
       cut[name]=math.min(left,heights[name]-minimum[name])
       left=left-cut[name]
       minimum[name]=minimum[name]+cut[name]

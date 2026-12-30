@@ -83,7 +83,8 @@ function M.section(ctx,state,key,title,default_open,context_key)
   local id='##section_'..key..tostring(context_key or '')
   local tool=key=='track_print' or key=='track_icons' or key=='track_tools' or key=='track_notes' or key=='track_advanced' or key=='track_placement'
   local hit
-  if tool then hit=hardware.disclosure(ctx,id,names[key],title,open)
+  local focus_tool=state.focus_panel=='track' and (key=='route_details' or key=='track_fx_parameters')
+  if tool or focus_tool then hit=hardware.disclosure(ctx,id,names[key],title,open)
   else hit=hardware.button(ctx,id,names[key] or 'more',title,-1,theme.px(25),open,nil,nil,nil,'section') end
   if hit then
     shown=not open

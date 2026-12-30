@@ -1,4 +1,4 @@
-# ReaSpect 2.0.0
+# ReaSpect 2.1.0
 
 ReaSpect 2 puts Track, Event and Mixer controls in a single dockable inspector for REAPER.
 
@@ -57,7 +57,7 @@ Open the three-dot menu → Layout. The Master meter list includes Off and four 
 
 Save current layout stores one favorite across sessions, including panel visibility, mixer mode and divider proportions. Update saved layout overwrites that favorite. Reset layout restores the 27/35/38 split and shows all panels. Restore previous layout swaps back to the layout before the last preset, reset, load or settings change. Dock location, fonts and theme are independent.
 
-Right-click the mixer toolbar button for a mode menu. Left-click still cycles modes. Appearance contains scale, theme and inspector palette. Track colors contains project color rules. Text controls typography.
+Appearance contains scale, theme and inspector palette. Track colors contains project color rules. Text controls typography.
 
 ## Audio fades
 
@@ -79,9 +79,23 @@ A note icon opens existing track notes. Hover over the automation icon in the Tr
 
 Open the track swatch menu to change the selected tracks’ colors, inheritance and assigned roles. Choose Track color settings for project rules, palettes, editing roles, preview and results.
 
+## Focus mode
+
+Right-click **Track**, **Event** or **Mixer** in the toolbar to give that panel the available inspector space. An underline marks the focused button. The Master meter keeps its configured position when enabled and space permits.
+
+- Right-click another button to switch panels. Right-click the underlined button again to restore the original layout. **Escape** also restores it when the inspector has keyboard focus and no editor or popup is active.
+- Left-click exits focus and applies the usual visibility toggle or Mixer mode change. Use right-click to return without changing the split.
+- Click a heading to fold or reopen its controls. Focus uses temporary section choices, so your normal Track tab and Event sections are preserved. Changes you make to tracks and events still apply to the project.
+
+**Track** shows Input, Routing, Automation and Tools together. Pan settings start open. FX parameters open when controls are assigned. Under Tools, Timing opens for an active playback offset and Notes opens for existing text. Other tools start folded.
+
+**Event** shows Timing, Source and Event FX when available. Audio events also show Tuning. Each group opens independently.
+
+**Mixer** shows the full channel strip even if the normal layout uses FX / Sends only. The rack appears when the panel is wide enough.
+
 ## Mixer
 
-Use the FX rack header for the track chain and bypass. The Sends header shows routing state. Click it for routing, right-click for the native menu, or click + to add a send. When the side rack no longer fits, the channel strip stays visible and the rack hides automatically. FX includes chain bypass and Sends includes receives. Right-click the Mixer toolbar button for FX / Sends only.
+Use the FX rack header for the track chain and bypass. The Sends header shows routing state. Click it for routing, right-click for the native menu, or click + to add a send. When the side rack no longer fits, the channel strip stays visible and the rack hides automatically. FX includes chain bypass and Sends includes receives. Left-click Mixer to cycle through Mixer + FX / Sends, FX / Sends only and hidden. You can also choose a mode in Layout.
 
 At the smallest widths, hover the track tabs and audio action icons for their names. The automation dropdown uses the whole row. The track name moves to its own row when shortcuts need the space. Floating windows have a 160-pixel minimum width. REAPER controls dock width.
 
@@ -91,7 +105,7 @@ The expanded strip keeps its device selector, arm and monitor buttons. The separ
 
 Open Event → Timing for Resize with tempo. Position and Length stay visible above the event switches. For one audio event, saved BPM and embedded tempo tags take priority. Otherwise ReaSpect scans up to 30 seconds of the original waveform for repeated attacks. **Audio BPM** shows the detected pulse between 60 and 200 BPM. Detection alone leaves the project untouched. Weak beats, irregular rhythms and half-time patterns can give ambiguous results. If no clear pulse is found, ReaSpect uses a BPM label in the filename or shows **Est. BPM** based on the existing rate or loop length. Enter the original BPM to save it on the take and match the project. Right-click the field to clear the saved value without changing playback.
 
-The BPM beside the buttons is the calculated playback tempo. **½×** doubles the duration and **2×** halves it. **Match** fits the loop to the project tempo at its start. These buttons and manual source BPM changes resize from the start to keep the same source span and loop count, leaving Preserve pitch unchanged. Match is a one-time adjustment. For MIDI or multiple takes, the two speed buttons scale each current rate independently. The ordinary Rate dial still keeps the event edges fixed.
+The BPM beside the buttons is the calculated playback tempo. **0.5x** doubles the duration and **2x** halves it. **Match** fits the loop to the project tempo at its start. These buttons and manual source BPM changes resize from the start to keep the same source span and loop count, leaving Preserve pitch unchanged. Match is a one-time adjustment. For MIDI or multiple takes, the two speed buttons scale each current rate independently. The ordinary Rate dial still keeps the event edges fixed.
 
 Timing → End (resize) accepts an absolute project time in seconds. Typing applies on Enter or focus loss. Dragging previews the new end immediately.
 

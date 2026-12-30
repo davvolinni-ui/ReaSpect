@@ -134,14 +134,15 @@ local function draw_timing_details(ctx,state,items)
     end,{default=-1})
 end
 
-local function draw_fx(ctx,items,label)
+local function draw_fx(ctx,state,items,label)
   local targets={}
   for _,item in ipairs(items) do if api.item.take(item) then targets[#targets+1]=item end end
   if #targets==0 or not actions.available('take_fx') then return end
   local function count(item)
     return reaper.TakeFX_GetCount and reaper.TakeFX_GetCount(api.item.take(item)) or 0
   end
-  prop.row(ctx,label or 'Event FX',function()
+  local function controls()
+    if state.focus_panel and #targets>1 then reaper.ImGui_SetNextItemWidth(ctx,-1) end
     if #targets==1 then
       local n=count(targets[1])
       local label=n>0 and (n..' FX · Open') or 'Add / Open…'
@@ -155,7 +156,12 @@ local function draw_fx(ctx,items,label)
       end
       reaper.ImGui_EndCombo(ctx)
     end
-  end)
+  end
+  if state.focus_panel then
+    if hardware.focus_heading(ctx,state,'event_fx','event-fx',label and label:upper() or 'EVENT FX') then controls() end
+  else
+    prop.row(ctx,label or 'Event FX',controls)
+  end
 end
 
 local detail_keys={'item_stretch','item_timing','item_source'}
@@ -165,8 +171,7 @@ function M.detail(state,key)
   end
   if key and not state.sections[key] then state.set_section(key,true) end
 end
-local function details(ctx,state,context)
-  local with_audio=#context.audio>0 and (#context.midi==0 or not M.midi)
+local function detail_tabs(ctx,state,with_audio)
   local gap=theme.px(3)
   local n=with_audio and 3 or 2
   local width=(reaper.ImGui_GetContentRegionAvail(ctx)-(n-1)*gap)/n
@@ -186,7 +191,14 @@ local function details(ctx,state,context)
   reaper.ImGui_SameLine(ctx,0,gap)
   tab('item_source','source','Source','Take source and properties')
 
+end
+
+local function details(ctx,state,context)
+  local with_audio=#context.audio>0 and (#context.midi==0 or not M.midi)
+  if not state.focus_panel then detail_tabs(ctx,state,with_audio)
+  elseif with_audio then hardware.focus_heading(ctx,state,'item_stretch','pitch','TUNING') end
   if state.sections.item_stretch and with_audio then audio.draw_tuning(ctx,context.audio) end
+  if state.focus_panel then hardware.focus_heading(ctx,state,'item_timing','timing','TIMING') end
   if state.sections.item_timing then
     local subset=with_audio and context.audio or context.midi
     if #subset>0 then
@@ -198,6 +210,7 @@ local function details(ctx,state,context)
     if context.kind=='mixed' then reaper.ImGui_TextDisabled(ctx,'All events') end
   end
   draw_timing_details(ctx,state,context.items)
+  if state.focus_panel then hardware.focus_heading(ctx,state,'item_source','source','SOURCE') end
   if context.kind=='mixed' and state.sections.item_source then reaper.ImGui_TextDisabled(ctx,'Source · all events') end
   take_source.draw(ctx,state,context.items,context.kind)
 end
@@ -238,7 +251,7 @@ function M.draw(ctx,state)
     and remaining>=action_height+theme.px(4)
   local reserve=pinned and action_height or 0
   local waveform
-  local _,content=panel_body.draw(ctx,'##event_body',function()
+  local _,content=panel_body.draw(ctx,state.focus_panel and '##event_focus' or '##event_body',function()
     reaper.ImGui_PushID(ctx,context.scope)
     take_source.draw_selector(ctx,state,items)
     reaper.ImGui_PopID(ctx)
@@ -277,7 +290,7 @@ function M.draw(ctx,state)
     end
     if not pinned and audio_visible() then commands() end
     details(ctx,state,context)
-    draw_fx(ctx,audio_visible() and context.audio or context.midi,context.kind=='mixed' and (audio_visible() and 'Audio FX' or 'MIDI FX') or nil)
+    draw_fx(ctx,state,audio_visible() and context.audio or context.midi,context.kind=='mixed' and (audio_visible() and 'Audio FX' or 'MIDI FX') or nil)
     if pinned then reaper.ImGui_Dummy(ctx,1,theme.px(2)) end
     reaper.ImGui_PopID(ctx)
   end,reserve)

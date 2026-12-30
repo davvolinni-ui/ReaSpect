@@ -708,11 +708,25 @@ function M.menu(ctx,track,on_default,selected_tracks)
     for _,group in ipairs(groups) do
       local assigned_group=false
       for _,role in ipairs(roles) do if role.group==group and role.id==role_id then assigned_group=true end end
-      if reaper.ImGui_BeginMenu(ctx,group..(assigned_group and ' ✓' or '')) then
+      local mark=assigned_group and reaper.ImGui_DrawList_AddLine and reaper.ImGui_GetItemRectMax
+      local suffix=assigned_group and (mark and '     ' or ' [x]') or ''
+      if reaper.ImGui_BeginMenu(ctx,group..suffix..'###role_group_'..group) then
         for _,role in ipairs(roles) do if role.group==group then
           item(ctx,role.name..'##assign_'..role.id,common('role')==role.id,function() auto.assign_role(targets,role.id) end)
         end end
         controls.capture_popup_wheel(ctx);reaper.ImGui_EndMenu(ctx)
+      end
+      if mark then
+        -- Reserve the rightmost column for ImGui's submenu arrow.
+        local _,top=reaper.ImGui_GetItemRectMin(ctx)
+        local right,bottom=reaper.ImGui_GetItemRectMax(ctx)
+        local h=reaper.ImGui_GetTextLineHeight(ctx)
+        local x,y=right-h*2.2,(top+bottom)/2
+        local dl=reaper.ImGui_GetWindowDrawList(ctx)
+        local ink=require('ReaSpect.core.theme').is_light and 0x255A43FF or 0xA9DCC4FF
+        local stroke=math.max(1,h*.12)
+        reaper.ImGui_DrawList_AddLine(dl,x,y,x+h*.22,y+h*.22,ink,stroke)
+        reaper.ImGui_DrawList_AddLine(dl,x+h*.22,y+h*.22,x+h*.64,y-h*.26,ink,stroke)
       end
     end
     controls.capture_popup_wheel(ctx)

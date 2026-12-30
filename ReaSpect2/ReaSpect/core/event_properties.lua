@@ -135,7 +135,7 @@ function M.menu(ctx,items,open)
   if reset>0 then
     if r.ImGui_MenuItem(ctx,'Reset properties · '..reset) then M.apply(items,true,chosen) end
     if r.ImGui_IsItemHovered(ctx) then
-      r.ImGui_SetTooltip(ctx,'Checked groups only. Reset uses 0 dB, centered pan, zero pitch, 1× rate,\nPreserve pitch on for audio, and zero-length linear manual fades.')
+      r.ImGui_SetTooltip(ctx,'Checked groups only. Reset uses 0 dB, centered pan, zero pitch, 1x rate,\nPreserve pitch on for audio, and zero-length linear manual fades.')
     end
   elseif selected==0 then r.ImGui_TextDisabled(ctx,'Choose at least one group')
   else r.ImGui_TextDisabled(ctx,'No unlocked targets for these groups') end
