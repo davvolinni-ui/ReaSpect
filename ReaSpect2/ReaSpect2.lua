@@ -1,0 +1,21 @@
+-- @description ReaSpect2 - Track and Event inspector
+-- @version 2.0.0
+-- @author Davvo
+-- @link https://forum.cockos.com/showthread.php?t=311132
+-- @about
+--   Dockable Track, Event and Mixer inspector for REAPER 6.8+ with ReaImGui.
+--   Run ReaSpect2.lua from the Main action list. Read EULA.md before use.
+--   Both inspectors can edit the same project. Run one at a time for selection following.
+-- @changelog
+--   Track and Event controls, mixer, master metering and project-specific FX pins.
+-- @metapackage
+-- @provides
+--   [main] ../ReaSpect2.lua > ReaSpect2.lua
+--   ReaSpect/core/*.lua > ReaSpect/core/
+--   ReaSpect/widgets/*.lua > ReaSpect/widgets/
+--   ReaSpect/widgets/*.png > ReaSpect/widgets/
+--   ReaSpect/panels/*.lua > ReaSpect/panels/
+--   ReaSpect/inspectors/*.lua > ReaSpect/inspectors/
+--   ../EULA.md > EULA.md
+--   Guide.md > Guide.md
+--   Changelog.md > Changelog.md

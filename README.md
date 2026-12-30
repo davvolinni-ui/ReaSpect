@@ -1,4 +1,30 @@
-# ReaSpect
+# ReaSpect 2.0.0
+
+ReaSpect 2 puts Track, Event and Mixer controls in a single dockable inspector for REAPER.
+
+![ReaSpect 2](media/ReaSpect2-Promo.png)
+
+[Audio screenshot](media/ReaSpect2-Audio.png) · [MIDI screenshot](media/ReaSpect2-MIDI-input.png)
+
+## Install through ReaPack
+
+Requires REAPER 6.8 or later, ReaPack and ReaImGui. Read EULA.md before use.
+
+1. In REAPER, choose **Extensions → ReaPack → Import repositories**. If you already imported ReaSpect, skip this step.
+
+   `https://raw.githubusercontent.com/davvolinni-ui/ReaSpect/main/index.xml`
+
+2. Choose **Extensions → ReaPack → Synchronize packages**.
+3. Open **Browse packages**, search for **ReaSpect2**, select **ReaSpect2 - Track and Event inspector** for installation and click **Apply**. Install ReaImGui too if needed and restart REAPER after installing the extension.
+4. In **Actions → Show action list → Main**, run **ReaSpect2.lua**.
+
+Close the inspector before updating. ReaSpect 2 retains preview preferences and project pins. If you installed a preview manually, remove its old action from the Action List to avoid duplicates. The original ReaSpect package is separate. Run one inspector at a time.
+
+[User guide](ReaSpect2/Guide.md) · [Changelog](ReaSpect2/Changelog.md) · [License](EULA.md)
+
+---
+
+# ReaSpect (original)
 
 ReaSpect is a narrow ReaImGui inspector for REAPER. Run `ReaSpect.lua` from the Action List, then dock or resize the window beside the arrange view.
 
